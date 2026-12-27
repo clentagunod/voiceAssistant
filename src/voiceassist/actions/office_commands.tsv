@@ -1,0 +1,891 @@
+# What the assistant may do in LibreOffice. Anything that is not listed here can never run.
+#
+# One action per line, separated by tabs: command, what it does, other ways to say it (split by |),
+# and what else people may call it. The last ones always need the assistant's name.
+#   !     asks "Should I…?" first
+#   +     puts the shape on the slide at once, instead of waiting for the mouse
+#   =on   does nothing if it is on already (=off: if it is off already)
+#   ;     runs one command after the other
+# {number} is replaced by the number that was said.
+
+## Slides
+InsertPage	Add a new slide	new slide|add a slide|insert a slide	one more slide|another slide|i need another page|put an empty slide here
+DuplicatePage	Duplicate this slide	duplicate the slide|copy this slide	make another one like this|the same slide again|a second copy of this slide|make a copy of this page|clone this slide
+!DeletePage	Delete this slide	delete the slide|remove this slide	get rid of this slide|take this slide out|throw the slide away
+RenamePage	Rename this slide	rename the slide	change the name of the slide|call this slide something else
+MovePageUp	Move this slide up	move the slide forward|move this slide one place up	put this slide before the one above|this slide should come sooner
+MovePageDown	Move this slide down	move the slide backward|move this slide one place down	put this slide after the next one|this slide should come later
+MovePageFirst	Move this slide to the start	make this the first slide	this slide should open the presentation
+MovePageLast	Move this slide to the end	make this the last slide	this slide should close the presentation
+HideSlide	Hide this slide in the slideshow	hide this slide|hide the slide	leave this slide out of the show|keep this slide secret|skip this slide when presenting
+ShowSlide	Stop hiding this slide	unhide this slide|show this slide again in the slideshow	bring this slide back into the show
+NextPage	Edit the next slide	next slide in the editor
+PreviousPage	Edit the previous slide	previous slide in the editor
+FirstPage	Edit the first slide	first slide in the editor
+LastPage	Edit the last slide	last slide in the editor
+ImportFromFile	Insert slides from a file	insert slides from another presentation	bring in slides from another file
+SummaryPage	Add a summary slide	make a summary slide	a slide that sums everything up
+ExpandPage	Make a slide from each point	expand this slide	one slide for every point
+PageSetup	Change the slide size and background	slide properties|change the slide size	make the slides wider
+SelectBackground	Set a background picture	change the background picture|set a background image	put a photo behind the whole slide|use a picture as the background
+HeaderAndFooter	Set the header, footer and slide numbers	header and footer|add slide numbers	numbers on every slide|a line of text at the bottom of every slide
+PresentationLayout	Change the slide master	choose another slide master
+DisplayMasterBackground=on	Show the background of the master slide	show the master background
+DisplayMasterBackground=off	Hide the background of the master slide	hide the master background
+DisplayMasterObjects=on	Show the objects of the master slide	show the master objects
+DisplayMasterObjects=off	Hide the objects of the master slide	hide the master objects
+InsertMasterPage	Add a master slide	new master slide
+RenameMasterPage	Rename the master slide
+!DeleteMasterPage	Delete the master slide
+ThemeDialog	Change the theme	theme settings	a different design|change the look of the presentation
+PhotoAlbumDialog	Make a photo album	create a photo album	one slide for each photo|turn my photos into slides
+PresentationMinimizer	Make the presentation file smaller	compress the presentation|minimize the presentation	the file is too big|make the file lighter
+
+## Slide layouts
+AssignLayout?WhatLayout:long=20	Use the blank layout	blank slide|change the layout to blank	an empty slide without boxes
+AssignLayout?WhatLayout:long=0	Use the title slide layout	title slide|change the layout to title slide	a cover slide
+AssignLayout?WhatLayout:long=19	Use the title only layout	title only|change the layout to title only	just a heading
+AssignLayout?WhatLayout:long=1	Use the title and content layout	title and content|change the layout to title and content	a heading and one box for the points
+AssignLayout?WhatLayout:long=3	Use the two content layout	two columns|change the layout to two content	two boxes side by side|text on the left and a picture on the right|a layout with two columns
+AssignLayout?WhatLayout:long=32	Use the centered text layout	centered text layout|change the layout to centered text
+AssignLayout?WhatLayout:long=14	Use the layout with two rows	content over content layout|two rows layout
+AssignLayout?WhatLayout:long=12	Use the layout with one box left and two right	content and two content layout
+AssignLayout?WhatLayout:long=15	Use the layout with two boxes left and one right	two content and content layout
+AssignLayout?WhatLayout:long=16	Use the layout with two boxes over one	two content over content layout
+AssignLayout?WhatLayout:long=18	Use the four content layout	four boxes layout|change the layout to four content	four boxes on the slide
+AssignLayout?WhatLayout:long=34	Use the six content layout	six boxes layout|change the layout to six content	six boxes on the slide
+
+## Slideshow settings
+Presentation	Start the slideshow from the first slide	start the slideshow|play the slideshow|start the presentation from the beginning	present from the beginning|begin presenting|start the show
+PresentationCurrentSlide	Start the slideshow from this slide	present from this slide|play the slideshow from this slide|play from the current slide	present from here|continue the show from this slide
+RehearseTimings	Rehearse the timings	practice the timings	practice the presentation|measure how long i talk|time my talk
+PresentationDialog	Change the slideshow settings	slideshow settings
+CustomShowDialog	Choose a custom slideshow	custom slideshow	show only some of the slides
+SidebarDeck.SdSlideTransitionDeck	Open or close the slide transitions	slide transitions|open the slide transitions	the effect between two slides|how one slide changes into the next
+SidebarDeck.SdCustomAnimationDeck	Open or close the animations	animations|open the animations	make things fly in|let things appear one by one
+AnimationEffects	Choose what a click on the object does	object interaction|add a click action	make this a button|do something when i click on it
+
+## View
+NormalMultiPaneGUI	Go to the normal view	normal view|back to editing	back to editing|the usual view
+DiaMode	Show all slides as small pictures	slide sorter|slide overview	all slides on one screen|see all the slides together|slide sorter|an overview of the slides
+OutlineMode	Go to the outline view	outline view	only the text of all slides
+NotesMode	Go to the notes view	notes view|show the notes	my notes for the talk|speaker notes|what i want to say on this slide
+SlideMasterPage	Edit the master slide	master view|open the master slide	change every slide at once
+NotesMasterPage	Edit the master notes	master notes view
+HandoutMode	Edit the handout	handout view	the pages for the students
+CloseMasterView	Close the master view	leave the master view
+FullScreen=on	Fill the screen with LibreOffice	full screen|turn on full screen	hide everything around the window|use the whole screen
+FullScreen=off	Leave the full screen	exit full screen|turn off full screen	make the window normal again
+OutputQualityColor	Show the slides in color	color view
+OutputQualityGrayscale	Show the slides in grayscale	grayscale view
+OutputQualityBlackWhite	Show the slides in black and white	black and white view	no colors at all
+OutputQualityContrast	Show the slides in high contrast	high contrast view
+ShowRuler=on	Show the rulers	show the ruler|turn on the rulers	i want to measure something
+ShowRuler=off	Hide the rulers	hide the ruler|turn off the rulers	take the rulers away
+StatusBarVisible=on	Show the status bar	turn on the status bar
+StatusBarVisible=off	Hide the status bar	turn off the status bar
+LeftPaneImpress=on	Show the slide panel	open the slide panel	the list of slides on the left
+LeftPaneImpress=off	Hide the slide panel	close the slide panel	close the list of slides
+Sidebar=on	Show the sidebar	open the sidebar	the settings on the right
+Sidebar=off	Hide the sidebar	close the sidebar	close the side panel
+Navigator=on	Show the navigator	open the navigator	a list of everything in this file
+Navigator=off	Hide the navigator	close the navigator
+ShowAnnotations=on	Show the comments	turn on comments	let me see the comments
+ShowAnnotations=off	Hide the comments	turn off comments	take the comments off the screen
+AVMediaPlayer=on	Show the media player	open the media player
+AVMediaPlayer=off	Hide the media player	close the media player
+SidebarDeck.PropertyDeck	Open or close the properties	properties panel|open the properties panel
+SidebarDeck.ShapesDeck	Open or close the shapes	shapes panel|open the shapes panel
+SidebarDeck.StyleListDeck	Open or close the styles	styles panel|open the styles panel
+SidebarDeck.GalleryDeck	Open or close the gallery	gallery|open the clip art gallery
+SidebarDeck.SdMasterPagesDeck	Open or close the master slides	master slides panel|open the master slides panel
+SidebarDeck.A11yCheckDeck	Check if everyone can read the slides	accessibility check|check the accessibility	check for people with poor eyesight
+ToggleTabBarVisibility	Show or hide the view tabs	view tabs
+NewWindow	Open a second window of this file	new window	the same file in two windows
+ToolbarModeUI	Choose the toolbar style	change the user interface
+
+## Zoom
+ZoomPlus	Zoom in	zoom in more|zoom closer	closer please|enlarge the view|come closer
+ZoomMinus	Zoom out	zoom out more	farther away|make the view smaller|see more of the slide
+Zoom?Zoom.Value:short={number}&Zoom.ValueSet:short=28703&Zoom.Type:short=0	Zoom to a percentage	zoom to {number} percent|zoom {number} percent	make the view {number} percent|set the zoom|change the zoom
+ZoomPage	Fit the whole slide on the screen	zoom to the whole slide|fit the slide	show the complete slide|the slide is cut off|see the entire slide
+ZoomPageWidth	Fit the width of the slide	zoom to the slide width	as wide as the window
+ZoomOptimal	Zoom to everything on the slide	optimal zoom|best zoom
+ZoomObjects	Zoom to the selected object	zoom to the selection
+ZoomPrevious	Go back to the zoom before	previous zoom|undo the zoom	the size from before
+
+## File
+NewDoc	Start from a template	open the templates|new document from a template	begin with a ready made design
+Open	Open a file in LibreOffice	open another file|choose a file to open	get another file|continue with a different file
+Save	Save the file	save|save the presentation|save the document|save my document|save this file|save my work	keep my work|keep the changes|keep what i have done
+SaveAs	Save under another name	save as|save the file as	another name for this file
+SaveACopy	Save a copy	save a copy of the file	keep a spare copy|a backup of this file
+SaveAll	Save all open files	save everything|save all
+SaveAsTemplate	Save as a template		use this design again later
+ExportToPDF	Export as a PDF with settings	export as pdf|save as pdf|save it as a pdf
+ExportDirectToPDF	Export as a PDF right away	export directly as pdf|quick pdf export	turn this into a pdf|a pdf version please|make a pdf
+ExportTo	Export as another file type	export the file	turn the slide into a picture file|another file format
+!Print	Print	print this|print the slides|print the file	a printout please|hard copy|send it to the printer|i need this on paper
+!PrintDefault	Print right away with the usual settings	print directly|quick print
+PrinterSetup	Change the printer settings	printer settings|choose the printer	use another printer
+SetDocumentProperties	Show the file's properties	file properties|document properties	information about this file
+!Reload	Go back to the saved file	reload the file|discard my changes	throw my changes away
+!SendMail	Send the file by email	email this file|attach the file to an email	mail this file|share this by email
+!SendMailDocAsPDF	Send the file by email as a PDF	email this as pdf
+!SendMailDocAsMS	Send the file by email as a PowerPoint file	email this as powerpoint
+!SendViaBluetooth	Send the file by Bluetooth	send this over bluetooth	send it to my phone
+WebHtml	Preview in the web browser	browser preview
+
+## Edit
+Undo	Undo	undo that|undo the last change|take that back	oops|put it back the way it was|i did something wrong|that was wrong
+Redo	Redo	redo that|redo the last change	undo the undo|the change was fine after all|do it again after all|do again what i took back
+Cut	Cut	cut that|cut the selection	take it out and keep it for pasting
+Copy	Copy	copy that|copy the selection	remember this for pasting|copy this to the clipboard
+Paste	Paste	paste that|paste it here	insert from the clipboard|drop it in here
+PasteUnformatted	Paste only the text	paste without formatting|paste as plain text	paste without the colors and fonts
+PasteSpecial	Paste in a special format	paste special
+SelectAll	Select everything	select all	mark everything|choose all objects|mark the whole slide
+Deselect	Select nothing	deselect|clear the selection	let go of everything
+CopyObjects	Make several copies of the object	duplicate the object|duplicate the shape	many of these please
+!Delete	Delete what is selected	delete that|delete the selection|remove the selection	get rid of this|remove this thing|wipe it out
+SearchDialog	Find and replace	search and replace|find a word	look for a word|change one word everywhere|search the text
+SpellDialog	Check the spelling	spelling|spell check	look for typing errors|did i write this correctly|find the misspelled words
+SpellOnline=on	Mark spelling mistakes while typing	turn on automatic spell checking	red lines under wrong words
+SpellOnline=off	Stop marking spelling mistakes	turn off automatic spell checking	no more red lines under the words
+AutoCorrectDlg	Change the autocorrect options	autocorrect options	stop changing what i type
+OptionsTreeDialog	Open LibreOffice's options	libreoffice options|libreoffice settings
+ConfigureDialog	Customize LibreOffice's menus and keys	customize libreoffice	change the keyboard shortcuts
+CommandPopup	Search LibreOffice's commands	search for a command
+HelpIndex	Open LibreOffice's help	libreoffice help	how does this program work
+
+## Text
+Bold	Bold	make it bold|bold text	thick letters|heavy letters|make the words stronger|stronger letters
+Italic	Italic	make it italic|italic text	slanted letters|sloping letters|tilt the letters|leaning letters
+Underline	Underline	underline it|underline the text	a line under the text|draw a line below the words
+UnderlineDouble	Underline twice	double underline	two lines under the text
+UnderlineDotted	Underline with dots	dotted underline	dots under the text
+UnderlineNone	Remove the underline	no underline	take the line under the text away
+Overline	Line above the text	overline
+Strikeout	Cross out the text	strikethrough|cross it out|strike it out	a line through the text|draw a line through the words
+SuperScript	Superscript	make it superscript	raise it like an exponent|small and high|like the two in square meters
+SubScript	Subscript	make it subscript	small and low|like the two in h two o
+Shadowed	Shadow behind the text	text shadow	a shadow on the letters
+OutlineFont	Show only the outline of the letters	outline the letters	hollow letters
+Grow	Make the text bigger	bigger text|bigger font|increase the font size	larger letters|increase the letter size|the text is too small
+Shrink	Make the text smaller	smaller text|smaller font|decrease the font size	tinier letters|decrease the letter size|the text is too big
+FontHeight?FontHeight.Height:float={number}	Set the text size	font size {number}|text size {number}|make the text size {number}	letters of size {number}|{number} point letters|set the text size|change the text size|set the font size
+ChangeCaseToUpper	Change to capital letters	uppercase|all capital letters	all caps|only big letters
+ChangeCaseToLower	Change to small letters	lowercase|all small letters	no capital letters
+ChangeCaseToTitleCase	Start every word with a capital letter	capitalize every word|title case	capitalize every word
+ChangeCaseToSentenceCase	Start the sentence with a capital letter	sentence case
+ChangeCaseRotateCase	Switch between capital and small letters	change the case|switch the case
+FontDialog	Change the font settings	font settings|change the font	a different font|another typeface|change the kind of letters
+TextAttributes	Change how the text fits its box	text box settings|text attributes
+TextAutoFitToSize	Shrink the text to fit its box	fit the text|autofit text	the text runs out of the box
+SetDefault	Remove the formatting	clear the formatting|clear formatting	plain text again|clean up the text|back to normal letters
+FormatPaintbrush	Copy the formatting to another object	clone the formatting|format painter|copy the formatting	make this one look like the other
+TextCombine	Join the selected text boxes	merge the text boxes
+StyleUpdateByExample	Update the style from the selection	update the style
+StyleNewByExample	Make a new style from the selection	new style
+EditStyle	Edit the style
+Hyphenation=on	Split long words at the end of a line	turn on hyphenation	hyphenate the words
+Hyphenation=off	Never split words	turn off hyphenation	keep the words whole
+Color?Color:long=0	Make the text black	black text|change the text color to black|color the text black	black letters|color the words black|write in black
+Color?Color:long=16777215	Make the text white	white text|change the text color to white|color the text white	white letters|color the words white|write in white
+Color?Color:long=8421504	Make the text gray	gray text|change the text color to gray|color the text gray	gray letters|color the words gray|write in gray
+Color?Color:long=16711680	Make the text red	red text|change the text color to red|color the text red	red letters|color the words red|write in red
+Color?Color:long=16744448	Make the text orange	orange text|change the text color to orange|color the text orange	orange letters|color the words orange|write in orange
+Color?Color:long=16776960	Make the text yellow	yellow text|change the text color to yellow|color the text yellow	yellow letters|color the words yellow|write in yellow
+Color?Color:long=43315	Make the text green	green text|change the text color to green|color the text green	green letters|color the words green|write in green
+Color?Color:long=2777241	Make the text blue	blue text|change the text color to blue|color the text blue	blue letters|color the words blue|write in blue
+Color?Color:long=8388736	Make the text purple	purple text|change the text color to purple|color the text purple	purple letters|color the words purple|write in purple
+Color?Color:long=16738740	Make the text pink	pink text|change the text color to pink|color the text pink	pink letters|color the words pink|write in pink
+Color?Color:long=9127187	Make the text brown	brown text|change the text color to brown|color the text brown	brown letters|color the words brown|write in brown
+Color?Color:long=7512015	Make the text light blue	light blue text|change the text color to light blue|color the text light blue	light blue letters|color the words light blue|write in light blue
+Color?Color:long=11522197	Make the text light green	light green text|change the text color to light green|color the text light green	light green letters|color the words light green|write in light green
+Color?Color:long=-1	Use the automatic text color	automatic text color	the normal text color
+CharBackColor?CharBackColor:long=0	Highlight the text in black	black highlight|highlight it black	a black marker|mark it in black|black behind the text
+CharBackColor?CharBackColor:long=16777215	Highlight the text in white	white highlight|highlight it white	a white marker|mark it in white|white behind the text
+CharBackColor?CharBackColor:long=8421504	Highlight the text in gray	gray highlight|highlight it gray	a gray marker|mark it in gray|gray behind the text
+CharBackColor?CharBackColor:long=16711680	Highlight the text in red	red highlight|highlight it red	a red marker|mark it in red|red behind the text
+CharBackColor?CharBackColor:long=16744448	Highlight the text in orange	orange highlight|highlight it orange	a orange marker|mark it in orange|orange behind the text
+CharBackColor?CharBackColor:long=16776960	Highlight the text in yellow	yellow highlight|highlight it yellow	a yellow marker|mark it in yellow|yellow behind the text
+CharBackColor?CharBackColor:long=43315	Highlight the text in green	green highlight|highlight it green	a green marker|mark it in green|green behind the text
+CharBackColor?CharBackColor:long=2777241	Highlight the text in blue	blue highlight|highlight it blue	a blue marker|mark it in blue|blue behind the text
+CharBackColor?CharBackColor:long=8388736	Highlight the text in purple	purple highlight|highlight it purple	a purple marker|mark it in purple|purple behind the text
+CharBackColor?CharBackColor:long=16738740	Highlight the text in pink	pink highlight|highlight it pink	a pink marker|mark it in pink|pink behind the text
+CharBackColor?CharBackColor:long=9127187	Highlight the text in brown	brown highlight|highlight it brown	a brown marker|mark it in brown|brown behind the text
+CharBackColor?CharBackColor:long=7512015	Highlight the text in light blue	light blue highlight|highlight it light blue	a light blue marker|mark it in light blue|light blue behind the text
+CharBackColor?CharBackColor:long=11522197	Highlight the text in light green	light green highlight|highlight it light green	a light green marker|mark it in light green|light green behind the text
+CharBackColor?CharBackColor:long=-1	Remove the highlight	no highlight	erase the marker|clean off the marker
+
+## Paragraph
+LeftPara	Align the text left	align left|left align	start the lines at the left|push the text to the left
+CenterPara	Center the text	center it|align center	put the text in the middle|the same space on both sides of the text
+RightPara	Align the text right	align right|right align	end the lines at the right|push the text to the right
+JustifyPara	Justify the text	justify|align the text to both sides	fill the lines on both sides|like the columns of a newspaper|both edges straight
+CellVertTop	Put the text at the top of its box	align the text to the top	move the text up inside the box
+CellVertCenter	Put the text in the middle of its box	center the text vertically	center the text from top to bottom
+CellVertBottom	Put the text at the bottom of its box	align the text to the bottom	move the text down inside the box
+DefaultBullet	Bullet points on or off	bullet points|make a bullet list|add bullets	dots in front of the lines|a list with dots|make a list
+DefaultNumbering	Numbered list on or off	numbered list|make a numbered list|number the list	number the lines|a list with numbers|one two three in front of the lines
+OutlineBullet	Change the bullets and numbers	bullets and numbering	other signs in front of the list
+OutlineRight	Move the point one level in	demote this point	put it under the point above|a smaller point|make it a sub point
+OutlineLeft	Move the point one level out	promote this point	make it a main point
+OutlineUp	Move the point up	move this paragraph up	this point should come earlier
+OutlineDown	Move the point down	move this paragraph down	this point should come later
+IncrementIndent	Increase the indent	indent more	start the text further in
+DecrementIndent	Decrease the indent	indent less	start the text further out
+HangingIndent	Indent all lines but the first	hanging indent
+SpacePara1	Single line spacing	set the line spacing to one	the lines close together
+SpacePara15	One and a half line spacing		a bit more space between the lines
+SpacePara2	Double line spacing	set the line spacing to two	a lot of space between the lines
+ParaspaceIncrease	More space between paragraphs	increase the paragraph spacing	more air between the paragraphs
+ParaspaceDecrease	Less space between paragraphs	decrease the paragraph spacing	less air between the paragraphs
+ParagraphDialog	Change the paragraph settings	paragraph settings
+
+## Insert
+InsertGraphic	Insert a picture	insert an image|add a picture|add an image|add a photo	insert a photo|an image from my files|use one of my photos|a picture from my computer
+InsertAVMedia	Insert audio or video	insert a video|insert a sound|add a video	a video clip|music on the slide|a sound file|put a movie in here
++Text	Insert a text box	add a text box	a place for text|a box to type in|write something new here|type something here
+InsertTable	Insert a table	add a table	a grid for my data|rows and columns
+InsertTable?Columns:long=2&Rows:long=2	Insert a two by two table		two rows and two columns
+InsertTable?Columns:long=3&Rows:long=3	Insert a three by three table		three rows and three columns
+InsertTable?Columns:long=4&Rows:long=4	Insert a four by four table		four rows and four columns
+InsertTable?Columns:long=5&Rows:long=5	Insert a five by five table		five rows and five columns
+InsertObjectChart	Insert a chart	add a chart|insert a graph	a graph|a diagram with bars|a pie chart|draw my numbers
+InsertQrCode	Insert a QR code or barcode	insert a qr code|insert a barcode	a code for the phone|a square code to scan|something students can scan
+FontworkGalleryFloater	Insert decorative text	insert fontwork|insert word art	fancy text|artistic letters
+InsertSpreadsheet	Insert a spreadsheet	add a spreadsheet	an excel sheet on the slide|a sheet that calculates
+InsertObject	Insert an object from another program	insert an object
+HyperlinkDialog	Insert a link	insert a hyperlink|add a link	a web address|make this clickable
+InsertAnnotation	Add a comment	insert a comment|new comment	a sticky note|a remark for the others|leave a note here
+NextAnnotation	Go to the next comment	next comment
+PreviousAnnotation	Go to the previous comment	previous comment
+!DeleteAnnotation	Delete this comment	delete the comment	this comment can go
+!DeleteAllAnnotation	Delete all comments	remove all comments	remove every comment
+InsertSymbol	Insert a special character	insert a symbol	a symbol that is not on my keyboard|a letter with an accent|a greek letter
+InsertDateFieldFix	Insert today's date	insert the date	the date of today|write the date here
+InsertDateFieldVar	Insert a date that stays up to date	insert the current date	a date that changes by itself
+InsertTimeFieldFix	Insert the time	insert the time of now	the current time on the slide
+InsertTimeFieldVar	Insert a time that stays up to date	insert the current time
+InsertPageField	Insert the slide number	add the slide number here	number this page|the number of this slide
+InsertPagesField	Insert the number of slides	insert the slide count
+InsertPageTitleField	Insert the slide title
+InsertAuthorField	Insert the author	insert my name	my name on the slide
+InsertFileField	Insert the file name
+InsertNonBreakingSpace	Insert a space that never splits	insert a non breaking space
+InsertHardHyphen	Insert a hyphen that never splits	insert a non breaking hyphen
+InsertSoftHyphen	Insert a hyphen for long words	insert a soft hyphen
+AnimationObjects	Make an animated picture	animated image	a little film from pictures
+
+## Shapes
++BasicShapes.rectangle	Insert a rectangle	add a rectangle|draw a rectangle	a box|a long box
++BasicShapes.quadrat	Insert a square	add a square|draw a square	a box with equal sides|four equal sides
++BasicShapes.circle	Insert a circle	add a circle|draw a circle	something round|a round shape
++BasicShapes.ellipse	Insert an oval	add an oval|draw an oval	an ellipse|a long round shape
++BasicShapes.isosceles-triangle	Insert a triangle	add a triangle|draw a triangle	a shape with three corners
++BasicShapes.right-triangle	Insert a right triangle	add a right triangle|draw a right triangle	a triangle with a square corner
++BasicShapes.round-rectangle	Insert a rounded rectangle	add a rounded rectangle|draw a rounded rectangle	a box with round corners
++BasicShapes.round-quadrat	Insert a rounded square	add a rounded square|draw a rounded square
++BasicShapes.diamond	Insert a diamond	add a diamond|draw a diamond	a rhombus
++BasicShapes.pentagon	Insert a pentagon	add a pentagon|draw a pentagon	a shape with five corners
++BasicShapes.hexagon	Insert a hexagon	add a hexagon|draw a hexagon	a shape with six corners|like a honeycomb
++BasicShapes.octagon	Insert an octagon	add an octagon|draw an octagon	a shape with eight corners|the shape of a stop sign
++BasicShapes.parallelogram	Insert a parallelogram	add a parallelogram|draw a parallelogram
++BasicShapes.trapezoid	Insert a trapezoid	add a trapezoid|draw a trapezoid
++BasicShapes.cross	Insert a cross	add a cross|draw a cross	a plus sign
++BasicShapes.ring	Insert a ring	add a ring|draw a ring	a donut
++BasicShapes.block-arc	Insert an arch	add an arch|draw an arch
++BasicShapes.circle-pie	Insert a pie shape	add a pie shape|draw a pie shape
++BasicShapes.frame	Insert a frame	add a frame|draw a frame
++BasicShapes.can	Insert a cylinder	add a cylinder|draw a cylinder	a can|a drum
++BasicShapes.cube	Insert a cube	add a cube|draw a cube	a box with depth|a dice
++BasicShapes.paper	Insert a folded corner	add a folded corner|draw a folded corner
++SymbolShapes.heart	Insert a heart	add a heart|draw a heart	a love sign|a symbol for love
++SymbolShapes.sun	Insert a sun	add a sun|draw a sun	draw the sun
++SymbolShapes.moon	Insert a moon	add a moon|draw a moon	a crescent
++SymbolShapes.cloud	Insert a cloud	add a cloud|draw a cloud	draw a cloud in the sky
++SymbolShapes.smiley	Insert a smiley face	add a smiley face|draw a smiley face	a happy face|a smile
++SymbolShapes.flower	Insert a flower	add a flower|draw a flower	draw something that blooms
++SymbolShapes.lightning	Insert a lightning bolt	add a lightning bolt|draw a lightning bolt	a flash of lightning
++SymbolShapes.puzzle	Insert a puzzle piece	add a puzzle piece|draw a puzzle piece	a piece of a jigsaw
++SymbolShapes.forbidden	Insert a no symbol	add a no symbol|draw a no symbol	a forbidden sign
++SymbolShapes.left-bracket	Insert a left bracket	add a left bracket|draw a left bracket
++SymbolShapes.right-bracket	Insert a right bracket	add a right bracket|draw a right bracket
++SymbolShapes.bracket-pair	Insert a pair of brackets	add a pair of brackets|draw a pair of brackets
++SymbolShapes.left-brace	Insert a left brace	add a left brace|draw a left brace
++SymbolShapes.right-brace	Insert a right brace	add a right brace|draw a right brace
++SymbolShapes.brace-pair	Insert a pair of braces	add a pair of braces|draw a pair of braces
++SymbolShapes.quad-bevel	Insert a beveled square	add a beveled square|draw a beveled square
++SymbolShapes.octagon-bevel	Insert a beveled octagon	add a beveled octagon|draw a beveled octagon
++SymbolShapes.diamond-bevel	Insert a beveled diamond	add a beveled diamond|draw a beveled diamond
++StarShapes.star5	Insert a star	add a star|draw a star	a normal star|a five pointed star
++StarShapes.star4	Insert a four point star	add a four point star|draw a four point star
++StarShapes.star6	Insert a six point star	add a six point star|draw a six point star
++StarShapes.star8	Insert an eight point star	add an eight point star|draw an eight point star
++StarShapes.star12	Insert a twelve point star	add a twelve point star|draw a twelve point star
++StarShapes.star24	Insert a twenty four point star	add a twenty four point star|draw a twenty four point star
++StarShapes.concave-star6	Insert a curved six point star	add a curved six point star|draw a curved six point star
++StarShapes.bang	Insert an explosion	add an explosion|draw an explosion	a big bang
++StarShapes.horizontal-scroll	Insert a horizontal scroll	add a horizontal scroll|draw a horizontal scroll	an old paper roll
++StarShapes.vertical-scroll	Insert a vertical scroll	add a vertical scroll|draw a vertical scroll
++StarShapes.signet	Insert a seal	add a seal|draw a seal
++StarShapes.doorplate	Insert a door plate	add a door plate|draw a door plate
++CalloutShapes.round-callout	Insert a speech bubble	add a speech bubble|draw a speech bubble	what someone says|a talking bubble|a comic bubble
++CalloutShapes.rectangular-callout	Insert a square speech bubble	add a square speech bubble|draw a square speech bubble
++CalloutShapes.round-rectangular-callout	Insert a rounded speech bubble	add a rounded speech bubble|draw a rounded speech bubble
++CalloutShapes.cloud-callout	Insert a thought bubble	add a thought bubble|draw a thought bubble	what someone thinks
++CalloutShapes.line-callout-1	Insert a line callout	add a line callout|draw a line callout
++CalloutShapes.line-callout-2	Insert a bent line callout	add a bent line callout|draw a bent line callout
++CalloutShapes.line-callout-3	Insert a double bent line callout	add a double bent line callout|draw a double bent line callout
++Rect_Unfilled	Insert an empty rectangle	add an empty rectangle|draw an empty rectangle
++Square_Unfilled	Insert an empty square	add an empty square|draw an empty square
++Circle_Unfilled	Insert an empty circle	add an empty circle|draw an empty circle
++Ellipse_Unfilled	Insert an empty oval	add an empty oval|draw an empty oval
++Rect_Rounded_Unfilled	Insert an empty rounded rectangle	add an empty rounded rectangle|draw an empty rounded rectangle
++Square_Rounded_Unfilled	Insert an empty rounded square	add an empty rounded square|draw an empty rounded square
++CircleCut	Insert a half circle	add a half circle|draw a half circle	half of a circle
++CircleCut_Unfilled	Insert an empty half circle	add an empty half circle|draw an empty half circle
++CirclePie	Insert a slice of a circle	add a slice of a circle|draw a slice of a circle
++CirclePie_Unfilled	Insert an empty slice of a circle	add an empty slice of a circle|draw an empty slice of a circle
++Pie	Insert a slice of an oval	add a slice of an oval|draw a slice of an oval
++Pie_Unfilled	Insert an empty slice of an oval	add an empty slice of an oval|draw an empty slice of an oval
++EllipseCut	Insert a half oval	add a half oval|draw a half oval
++EllipseCut_Unfilled	Insert an empty half oval	add an empty half oval|draw an empty half oval
++Polygon	Insert a polygon	add a polygon|draw a polygon
++Polygon_Unfilled	Insert an empty polygon	add an empty polygon|draw an empty polygon
++Cube	Insert a 3D cube	add a 3D cube|draw a 3D cube
++Sphere	Insert a 3D ball	add a 3D ball|draw a 3D ball	a globe|a sphere
++Cylinder	Insert a 3D cylinder	add a 3D cylinder|draw a 3D cylinder
++Cone	Insert a 3D cone	add a 3D cone|draw a 3D cone	an ice cream cone
++Cyramid	Insert a 3D pyramid	add a 3D pyramid|draw a 3D pyramid	a pyramid like in egypt
++Torus	Insert a 3D ring	add a 3D ring|draw a 3D ring
++Shell3D	Insert a 3D bowl	add a 3D bowl|draw a 3D bowl
++HalfSphere	Insert a 3D half ball	add a 3D half ball|draw a 3D half ball
+
+## Arrows
++ArrowShapes.right-arrow	Insert a right arrow	add a right arrow|draw a right arrow	an arrow to the right|point to the right
++ArrowShapes.left-arrow	Insert a left arrow	add a left arrow|draw a left arrow	an arrow to the left|point to the left
++ArrowShapes.up-arrow	Insert an up arrow	add an up arrow|draw an up arrow	an arrow pointing up
++ArrowShapes.down-arrow	Insert a down arrow	add a down arrow|draw a down arrow	an arrow pointing down
++ArrowShapes.left-right-arrow	Insert a left and right arrow	add a left and right arrow|draw a left and right arrow	an arrow in both directions
++ArrowShapes.up-down-arrow	Insert an up and down arrow	add an up and down arrow|draw an up and down arrow
++ArrowShapes.quad-arrow	Insert a four way arrow	add a four way arrow|draw a four way arrow
++ArrowShapes.up-right-arrow	Insert an up and right arrow	add an up and right arrow|draw an up and right arrow
++ArrowShapes.corner-right-arrow	Insert a corner arrow	add a corner arrow|draw a corner arrow
++ArrowShapes.circular-arrow	Insert a circular arrow	add a circular arrow|draw a circular arrow	an arrow that goes around
++ArrowShapes.split-arrow	Insert a split arrow	add a split arrow|draw a split arrow
++ArrowShapes.s-sharped-arrow	Insert a S shaped arrow	add a S shaped arrow|draw a S shaped arrow
++ArrowShapes.striped-right-arrow	Insert a striped arrow	add a striped arrow|draw a striped arrow
++ArrowShapes.notched-right-arrow	Insert a notched arrow	add a notched arrow|draw a notched arrow
++ArrowShapes.chevron	Insert a chevron	add a chevron|draw a chevron
++ArrowShapes.pentagon-right	Insert an arrow box	add an arrow box|draw an arrow box
++ArrowShapes.up-right-down-arrow	Insert a three way arrow	add a three way arrow|draw a three way arrow
++ArrowShapes.split-round-arrow	Insert a right or left arrow	add a right or left arrow|draw a right or left arrow
++ArrowShapes.right-arrow-callout	Insert a right arrow callout	add a right arrow callout|draw a right arrow callout
++ArrowShapes.left-arrow-callout	Insert a left arrow callout	add a left arrow callout|draw a left arrow callout
++ArrowShapes.up-arrow-callout	Insert an up arrow callout	add an up arrow callout|draw an up arrow callout
++ArrowShapes.down-arrow-callout	Insert a down arrow callout	add a down arrow callout|draw a down arrow callout
++ArrowShapes.left-right-arrow-callout	Insert a left and right arrow callout	add a left and right arrow callout|draw a left and right arrow callout
++ArrowShapes.up-down-arrow-callout	Insert an up and down arrow callout	add an up and down arrow callout|draw an up and down arrow callout
++ArrowShapes.quad-arrow-callout	Insert a four way arrow callout	add a four way arrow callout|draw a four way arrow callout
++ArrowShapes.up-right-arrow-callout	Insert an up and right arrow callout	add an up and right arrow callout|draw an up and right arrow callout
+
+## Flowchart
++FlowChartShapes.flowchart-process	Insert the flowchart shape for “process”	flowchart process|insert a flowchart process
++FlowChartShapes.flowchart-alternate-process	Insert the flowchart shape for “alternate process”	flowchart alternate process|insert a flowchart alternate process
++FlowChartShapes.flowchart-decision	Insert the flowchart shape for “decision”	flowchart decision|insert a flowchart decision
++FlowChartShapes.flowchart-data	Insert the flowchart shape for “data”	flowchart data|insert a flowchart data
++FlowChartShapes.flowchart-predefined-process	Insert the flowchart shape for “predefined process”	flowchart predefined process|insert a flowchart predefined process
++FlowChartShapes.flowchart-internal-storage	Insert the flowchart shape for “internal storage”	flowchart internal storage|insert a flowchart internal storage
++FlowChartShapes.flowchart-document	Insert the flowchart shape for “document”	flowchart document|insert a flowchart document
++FlowChartShapes.flowchart-multidocument	Insert the flowchart shape for “multidocument”	flowchart multidocument|insert a flowchart multidocument
++FlowChartShapes.flowchart-terminator	Insert the flowchart shape for “terminator”	flowchart terminator|insert a flowchart terminator
++FlowChartShapes.flowchart-preparation	Insert the flowchart shape for “preparation”	flowchart preparation|insert a flowchart preparation
++FlowChartShapes.flowchart-manual-input	Insert the flowchart shape for “manual input”	flowchart manual input|insert a flowchart manual input
++FlowChartShapes.flowchart-manual-operation	Insert the flowchart shape for “manual operation”	flowchart manual operation|insert a flowchart manual operation
++FlowChartShapes.flowchart-connector	Insert the flowchart shape for “connector”	flowchart connector|insert a flowchart connector
++FlowChartShapes.flowchart-off-page-connector	Insert the flowchart shape for “off page connector”	flowchart off page connector|insert a flowchart off page connector
++FlowChartShapes.flowchart-card	Insert the flowchart shape for “card”	flowchart card|insert a flowchart card
++FlowChartShapes.flowchart-punched-tape	Insert the flowchart shape for “punched tape”	flowchart punched tape|insert a flowchart punched tape
++FlowChartShapes.flowchart-summing-junction	Insert the flowchart shape for “summing junction”	flowchart summing junction|insert a flowchart summing junction
++FlowChartShapes.flowchart-or	Insert the flowchart shape for “or”	flowchart or|insert a flowchart or
++FlowChartShapes.flowchart-collate	Insert the flowchart shape for “collate”	flowchart collate|insert a flowchart collate
++FlowChartShapes.flowchart-sort	Insert the flowchart shape for “sort”	flowchart sort|insert a flowchart sort
++FlowChartShapes.flowchart-extract	Insert the flowchart shape for “extract”	flowchart extract|insert a flowchart extract
++FlowChartShapes.flowchart-merge	Insert the flowchart shape for “merge”	flowchart merge|insert a flowchart merge
++FlowChartShapes.flowchart-stored-data	Insert the flowchart shape for “stored data”	flowchart stored data|insert a flowchart stored data
++FlowChartShapes.flowchart-delay	Insert the flowchart shape for “delay”	flowchart delay|insert a flowchart delay
++FlowChartShapes.flowchart-sequential-access	Insert the flowchart shape for “sequential access”	flowchart sequential access|insert a flowchart sequential access
++FlowChartShapes.flowchart-magnetic-disk	Insert the flowchart shape for “magnetic disk”	flowchart magnetic disk|insert a flowchart magnetic disk
++FlowChartShapes.flowchart-direct-access-storage	Insert the flowchart shape for “direct access storage”	flowchart direct access storage|insert a flowchart direct access storage
++FlowChartShapes.flowchart-display	Insert the flowchart shape for “display”	flowchart display|insert a flowchart display
+
+## Lines
++Line	Insert a line	draw a line|add a line	a straight stroke|a line across
++LineArrowEnd	Insert a line with an arrow at the end	insert an arrow line|draw an arrow	a thin arrow
++LineArrowStart	Insert a line with an arrow at the start
++LineArrows	Insert a line with two arrows	insert a double arrow line	arrows on both ends
++LineArrowCircle	Insert a line with an arrow and a circle
++LineCircleArrow	Insert a line with a circle and an arrow
++LineArrowSquare	Insert a line with an arrow and a square
++LineSquareArrow	Insert a line with a square and an arrow
++MeasureLine	Insert a line that shows its length	insert a dimension line
++Bezier_Unfilled	Insert a curved line	insert a curve|draw a curve	a wavy line
++Freeline_Unfilled	Insert a freehand line	draw freehand	let me draw myself|draw with the mouse
++Arc	Insert an arc	draw an arc
++DrawCaption	Insert a text box with a pointer	insert a callout
++Connector	Insert a connector	add a connector	a line between two boxes|join the boxes with a line
++ConnectorArrowEnd	Insert a connector with an arrow at the end	add a connector with an arrow at the end
++ConnectorArrowStart	Insert a connector with an arrow at the start	add a connector with an arrow at the start
++ConnectorArrows	Insert a connector with two arrows	add a connector with two arrows
++ConnectorCircleEnd	Insert a connector with a circle at the end	add a connector with a circle at the end
++ConnectorCircleStart	Insert a connector with a circle at the start	add a connector with a circle at the start
++ConnectorCircles	Insert a connector with two circles	add a connector with two circles
++ConnectorLine	Insert a straight connector	add a straight connector
++ConnectorLineArrowEnd	Insert a straight connector with an arrow at the end	add a straight connector with an arrow at the end
++ConnectorLineArrowStart	Insert a straight connector with an arrow at the start	add a straight connector with an arrow at the start
++ConnectorLineArrows	Insert a straight connector with two arrows	add a straight connector with two arrows
++ConnectorLineCircleEnd	Insert a straight connector with a circle at the end	add a straight connector with a circle at the end
++ConnectorLineCircleStart	Insert a straight connector with a circle at the start	add a straight connector with a circle at the start
++ConnectorLineCircles	Insert a straight connector with two circles	add a straight connector with two circles
++ConnectorLines	Insert a bent connector	add a bent connector
++ConnectorLinesArrowEnd	Insert a bent connector with an arrow at the end	add a bent connector with an arrow at the end
++ConnectorLinesArrowStart	Insert a bent connector with an arrow at the start	add a bent connector with an arrow at the start
++ConnectorLinesArrows	Insert a bent connector with two arrows	add a bent connector with two arrows
++ConnectorLinesCircleEnd	Insert a bent connector with a circle at the end	add a bent connector with a circle at the end
++ConnectorLinesCircleStart	Insert a bent connector with a circle at the start	add a bent connector with a circle at the start
++ConnectorLinesCircles	Insert a bent connector with two circles	add a bent connector with two circles
++ConnectorCurve	Insert a curved connector	add a curved connector
++ConnectorCurveArrowEnd	Insert a curved connector with an arrow at the end	add a curved connector with an arrow at the end
++ConnectorCurveArrowStart	Insert a curved connector with an arrow at the start	add a curved connector with an arrow at the start
++ConnectorCurveArrows	Insert a curved connector with two arrows	add a curved connector with two arrows
++ConnectorCurveCircleEnd	Insert a curved connector with a circle at the end	add a curved connector with a circle at the end
++ConnectorCurveCircleStart	Insert a curved connector with a circle at the start	add a curved connector with a circle at the start
++ConnectorCurveCircles	Insert a curved connector with two circles	add a curved connector with two circles
+
+## Arrange
+BringToFront	Bring to the front	move it to the front	on top of everything|the top layer
+Forward	Bring one step forward	bring it forward	one layer up
+Backward	Send one step back	send it backward	one layer down
+SendToBack	Send to the back	move it to the back	behind everything|the bottom layer|put it behind the others
+BeforeObject	Put it in front of another object	move it in front of an object
+BehindObject	Put it behind another object	move it behind an object
+ReverseOrder	Reverse the order of the objects	reverse the order
+ObjectAlignLeft	Line up the objects on the left	align the objects left	the same left edge for all
+AlignCenter	Line up the objects in the center	center the objects	center them below each other
+ObjectAlignRight	Line up the objects on the right	align the objects right	the same right edge for all
+AlignUp	Line up the objects at the top	align the objects to the top	in a row along the top edge
+AlignMiddle	Line up the objects in the middle	align the objects in the middle	center them next to each other
+AlignDown	Line up the objects at the bottom	align the objects to the bottom	in a row along the bottom edge
+DistributeHorzDistance	Same space between the objects, side by side	space the objects evenly|distribute the objects horizontally	equal gaps from left to right|spread them across
+DistributeVertDistance	Same space between the objects, top to bottom	distribute the objects vertically	equal gaps from top to bottom
+DistributeHorzLeft	Same distance between the left sides	distribute the left sides
+DistributeHorzCenter	Same distance between the centers, side by side	distribute the centers horizontally
+DistributeHorzRight	Same distance between the right sides	distribute the right sides
+DistributeVertTop	Same distance between the top sides	distribute the top sides
+DistributeVertCenter	Same distance between the centers, top to bottom	distribute the centers vertically
+DistributeVertBottom	Same distance between the bottom sides	distribute the bottom sides
+FormatGroup	Group the objects	group|group them	keep them together|make them one|move them together as one|stick these together|make them act as one object
+FormatUngroup	Ungroup the objects	ungroup|ungroup them	separate them again|take the group apart|make them single objects again
+EnterGroup	Open the group to edit it	enter the group|edit the group
+LeaveGroup	Close the group	exit the group|leave the group
+LeaveAllGroups	Close all groups	exit all groups
+Combine	Combine the shapes	combine them
+Dismantle	Split the combined shapes	split the shapes
+Connect	Connect the lines	join the lines
+Break	Break the shape into lines	break it apart
+Merge	Merge the shapes into one	merge the shapes	one shape out of several
+Substract	Cut the front shapes out of the back one	subtract the shapes
+Intersect	Keep only where the shapes overlap	intersect the shapes
+EqualizeWidth	Make the objects equally wide	same width	all of them the same width
+EqualizeHeight	Make the objects equally tall	same height	all of them the same height
+FlipHorizontal	Flip left and right	flip horizontally|mirror it horizontally	like in a mirror|face the other way|mirror it
+FlipVertical	Flip top and bottom	flip vertically|mirror it vertically	upside down|stand it on its head
+ToggleObjectRotateMode	Rotate the object with the mouse	rotate it|rotation mode	turn it a little|spin it
+TransformDialog	Change the position and size	position and size|change the size	put it at an exact spot|resize it
+NameGroup	Give the object a name	name this object
+ObjectTitleDescription	Describe the object for screen readers	add alt text|alternative text	a description for blind people
+ToggleObjectBezierMode	Edit the points of the shape	edit points	move the corners of the shape
+ChangeBezier	Turn the shape into a curve	convert to a curve
+ChangePolygon	Turn the shape into a polygon	convert to a polygon
+convert_to_contour	Turn the shape into its outline	convert to a contour
+ConvertInto3D	Turn the shape into a 3D object	convert to 3d	make it look solid
+ConvertInto3DLatheFast	Spin the shape into a 3D object	convert to a 3d rotation object
+ConvertIntoBitmap	Turn the object into a picture	convert to a bitmap|convert to a picture
+ConvertIntoMetaFile	Turn the object into a vector picture	convert to a metafile
+Shear	Slant the object with the mouse	distort it|slant it
+CrookRotate	Bend the object around a circle	bend it around a circle
+CrookSlant	Bend and slant the object around a circle
+CrookStretch	Bend and stretch the object around a circle
+
+## Fill and line
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=0	Fill the shape with black	fill it with black|make the shape black|black fill	paint it black|color the shape black|a black box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=16777215	Fill the shape with white	fill it with white|make the shape white|white fill	paint it white|color the shape white|a white box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=8421504	Fill the shape with gray	fill it with gray|make the shape gray|gray fill	paint it gray|color the shape gray|a gray box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=16711680	Fill the shape with red	fill it with red|make the shape red|red fill	paint it red|color the shape red|a red box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=16744448	Fill the shape with orange	fill it with orange|make the shape orange|orange fill	paint it orange|color the shape orange|a orange box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=16776960	Fill the shape with yellow	fill it with yellow|make the shape yellow|yellow fill	paint it yellow|color the shape yellow|a yellow box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=43315	Fill the shape with green	fill it with green|make the shape green|green fill	paint it green|color the shape green|a green box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=2777241	Fill the shape with blue	fill it with blue|make the shape blue|blue fill	paint it blue|color the shape blue|a blue box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=8388736	Fill the shape with purple	fill it with purple|make the shape purple|purple fill	paint it purple|color the shape purple|a purple box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=16738740	Fill the shape with pink	fill it with pink|make the shape pink|pink fill	paint it pink|color the shape pink|a pink box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=9127187	Fill the shape with brown	fill it with brown|make the shape brown|brown fill	paint it brown|color the shape brown|a brown box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=7512015	Fill the shape with light blue	fill it with light blue|make the shape light blue|light blue fill	paint it light blue|color the shape light blue|a light blue box
+FillStyle?FillStyle:short=1;FillColor?FillColor:long=11522197	Fill the shape with light green	fill it with light green|make the shape light green|light green fill	paint it light green|color the shape light green|a light green box
+FillStyle?FillStyle:short=0	Remove the fill	no fill|make the shape empty	make it see through|transparent|nothing inside the shape
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=0	Make the line black	black border|make the border black|black outline	a black outline|a black border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=16777215	Make the line white	white border|make the border white|white outline	a white outline|a white border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=8421504	Make the line gray	gray border|make the border gray|gray outline	a gray outline|a gray border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=16711680	Make the line red	red border|make the border red|red outline	a red outline|a red border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=16744448	Make the line orange	orange border|make the border orange|orange outline	a orange outline|a orange border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=16776960	Make the line yellow	yellow border|make the border yellow|yellow outline	a yellow outline|a yellow border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=43315	Make the line green	green border|make the border green|green outline	a green outline|a green border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=2777241	Make the line blue	blue border|make the border blue|blue outline	a blue outline|a blue border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=8388736	Make the line purple	purple border|make the border purple|purple outline	a purple outline|a purple border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=16738740	Make the line pink	pink border|make the border pink|pink outline	a pink outline|a pink border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=9127187	Make the line brown	brown border|make the border brown|brown outline	a brown outline|a brown border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=7512015	Make the line light blue	light blue border|make the border light blue|light blue outline	a light blue outline|a light blue border
+XLineStyle?XLineStyle:short=1;XLineColor?XLineColor:long=11522197	Make the line light green	light green border|make the border light green|light green outline	a light green outline|a light green border
+XLineStyle?XLineStyle:short=0	Remove the line	no border|remove the border	no outline|no border|take the border away
+LineWidth?LineWidth:long=26	Make the line thin	thin line|thin border	a thin border|a fine line
+LineWidth?LineWidth:long=79	Make the line medium	medium line|medium border	a medium border
+LineWidth?LineWidth:long=159	Make the line thick	thick line|thick border	a thick border|a heavy line
+FillShadow	Shadow on or off	add a shadow|remove the shadow	a shadow behind it
+FormatArea	Change the fill settings	fill settings|area settings	a pattern inside the shape|a gradient
+FormatLine	Change the line settings	line settings	a dashed line|a dotted line
+Window3D	Change the 3D effects	3d effects
+ExtrusionToggle	3D look on or off	3d look|make the shape 3d
+ExtrusionTiltDown	Tilt the 3D shape down	tilt down
+ExtrusionTiltUp	Tilt the 3D shape up	tilt up
+ExtrusionTiltLeft	Tilt the 3D shape left	tilt left
+ExtrusionTiltRight	Tilt the 3D shape right	tilt right
+
+## Picture
+Crop	Crop the picture	crop the image|crop it	cut the edges off|only a part of the picture
+GrafAttrCrop	Crop the picture with exact numbers	crop settings
+OriginalSize	Set the picture to its original size	original size	as big as the picture was
+ChangePicture	Replace the picture	change the picture|use another picture	another picture instead|change the picture
+SaveGraphic	Save the picture as a file	save the picture|save this image	keep this photo as a file
+CompressGraphic	Make the picture file smaller	compress the picture|compress the image	the photo is too heavy
+ExternalEdit	Edit the picture with another program	edit the picture outside libreoffice
+EditQrCode	Edit the QR code or barcode	change the qr code
+ImageMapDialog	Make parts of the picture clickable	image map
+BmpMask	Replace a color in the picture	color replacer	swap one color in the photo
+GraphicFilterInvert	Invert the picture's colors	invert the picture|negative picture	a negative of the photo|opposite colors
+GraphicFilterSmooth	Smooth the picture	blur the picture	a softer picture|blur the photo
+GraphicFilterSharpen	Sharpen the picture	make the picture sharper	a clearer picture|the photo is blurry
+GraphicFilterRemoveNoise	Remove noise from the picture	clean the picture	the photo is grainy
+GraphicFilterSepia	Make the picture look old	sepia|aging effect	like an old photograph|like a photo from long ago
+GraphicFilterSobel	Make the picture look like charcoal	charcoal sketch	like a pencil drawing
+GraphicFilterMosaic	Make the picture a mosaic	mosaic	big pixels
+GraphicFilterPoster	Make the picture look like a poster	posterize the picture	fewer colors in the photo
+GraphicFilterPopart	Make the picture pop art	pop art	like a comic
+GraphicFilterRelief	Make the picture look carved	relief effect	like carved in stone
+GraphicFilterSolarize	Solarize the picture	solarization
+
+## Table
+InsertRowsAfter	Insert a row below	add a row|add a row below	one more row|another row at the bottom|another line in the table
+InsertRowsBefore	Insert a row above	add a row above	another row on top
+InsertColumnsAfter	Insert a column to the right	add a column|add a column after	one more column|another column at the right
+InsertColumnsBefore	Insert a column to the left	add a column before	another column at the left
+InsertRowDialog	Insert several rows	insert rows
+InsertColumnDialog	Insert several columns	insert columns
+!DeleteRows	Delete the selected rows	delete this row|delete the row|remove this row	take the row out|this row can go
+!DeleteColumns	Delete the selected columns	delete this column|delete the column|remove this column	take the column out|this column can go
+!DeleteTable	Delete the table	remove the table	the whole table can go
+EntireRow	Select the row	select this row	mark the whole row
+EntireColumn	Select the column	select this column	mark the whole column
+SelectTable	Select the table	select the whole table	mark the whole table
+MergeCells	Merge the cells	merge these cells|join the cells	make one cell out of these|two cells become one|put these cells together
+SplitCell	Split the cell	split this cell	two cells out of one|cut the cell in two
+DistributeRows	Make the rows equally tall	distribute the rows	all rows the same height
+DistributeColumns	Make the columns equally wide	distribute the columns	all columns the same width
+SetOptimalRowHeight	Fit the row height to the text	best row height
+SetOptimalColumnWidth	Fit the column width to the text	best column width
+SetMinimalRowHeight	Make the row as low as possible	smallest row height
+SetMinimalColumnWidth	Make the column as narrow as possible	smallest column width
+TableDialog	Change the table settings	table settings|table properties	borders of the table
+
+## Decorative text
+FontworkShapeType.fontwork-plain-text	Shape the decorative text: flat	fontwork flat|word art flat
+FontworkShapeType.fontwork-wave	Shape the decorative text: wave	fontwork wave|word art wave
+FontworkShapeType.fontwork-arch-up-curve	Shape the decorative text: arch up	fontwork arch up|word art arch up
+FontworkShapeType.fontwork-arch-down-curve	Shape the decorative text: arch down	fontwork arch down|word art arch down
+FontworkShapeType.fontwork-arch-left-curve	Shape the decorative text: arch left	fontwork arch left|word art arch left
+FontworkShapeType.fontwork-arch-right-curve	Shape the decorative text: arch right	fontwork arch right|word art arch right
+FontworkShapeType.fontwork-circle-curve	Shape the decorative text: circle	fontwork circle|word art circle
+FontworkShapeType.fontwork-open-circle-curve	Shape the decorative text: open circle	fontwork open circle|word art open circle
+FontworkShapeType.fontwork-arch-up-pour	Shape the decorative text: thick arch up	fontwork thick arch up|word art thick arch up
+FontworkShapeType.fontwork-arch-down-pour	Shape the decorative text: thick arch down	fontwork thick arch down|word art thick arch down
+FontworkShapeType.fontwork-arch-left-pour	Shape the decorative text: thick arch left	fontwork thick arch left|word art thick arch left
+FontworkShapeType.fontwork-arch-right-pour	Shape the decorative text: thick arch right	fontwork thick arch right|word art thick arch right
+FontworkShapeType.fontwork-circle-pour	Shape the decorative text: thick circle	fontwork thick circle|word art thick circle
+FontworkShapeType.fontwork-open-circle-pour	Shape the decorative text: thick open circle	fontwork thick open circle|word art thick open circle
+FontworkShapeType.fontwork-chevron-up	Shape the decorative text: chevron up	fontwork chevron up|word art chevron up
+FontworkShapeType.fontwork-chevron-down	Shape the decorative text: chevron down	fontwork chevron down|word art chevron down
+FontworkShapeType.fontwork-curve-up	Shape the decorative text: curve up	fontwork curve up|word art curve up
+FontworkShapeType.fontwork-curve-down	Shape the decorative text: curve down	fontwork curve down|word art curve down
+FontworkShapeType.fontwork-fade-up	Shape the decorative text: fade up	fontwork fade up|word art fade up
+FontworkShapeType.fontwork-fade-down	Shape the decorative text: fade down	fontwork fade down|word art fade down
+FontworkShapeType.fontwork-fade-left	Shape the decorative text: fade left	fontwork fade left|word art fade left
+FontworkShapeType.fontwork-fade-right	Shape the decorative text: fade right	fontwork fade right|word art fade right
+FontworkShapeType.fontwork-fade-up-and-left	Shape the decorative text: fade up and left	fontwork fade up and left|word art fade up and left
+FontworkShapeType.fontwork-fade-up-and-right	Shape the decorative text: fade up and right	fontwork fade up and right|word art fade up and right
+FontworkShapeType.fontwork-inflate	Shape the decorative text: inflate	fontwork inflate|word art inflate
+FontworkShapeType.fontwork-slant-up	Shape the decorative text: slant up	fontwork slant up|word art slant up
+FontworkShapeType.fontwork-slant-down	Shape the decorative text: slant down	fontwork slant down|word art slant down
+FontworkShapeType.fontwork-triangle-up	Shape the decorative text: triangle up	fontwork triangle up|word art triangle up
+FontworkShapeType.fontwork-triangle-down	Shape the decorative text: triangle down	fontwork triangle down|word art triangle down
+FontworkShapeType.fontwork-stop	Shape the decorative text: stop sign	fontwork stop sign|word art stop sign
+FontworkSameLetterHeights	Make all letters of the decorative text equally tall	same letter heights
+
+## Grid and guides
+GridVisible=on	Show the grid lines	turn on the grid lines|show the dots of the grid	dots or lines to help me line things up
+GridVisible=off	Hide the grid lines	turn off the grid lines|hide the dots of the grid	take the grid lines away
+GridUse=on	Snap to the grid	turn on snap to grid
+GridUse=off	Stop snapping to the grid	turn off snap to grid
+GridFront=on	Show the grid in front of the objects	grid to the front
+GridFront=off	Show the grid behind the objects	grid to the back
+HelplinesVisible=on	Show the guides	turn on the guides
+HelplinesVisible=off	Hide the guides	turn off the guides
+HelplinesUse=on	Snap to the guides	turn on snap to guides
+HelplinesUse=off	Stop snapping to the guides	turn off snap to guides
+HelplinesFront=on	Show the guides in front of the objects	guides to the front
+HelplinesFront=off	Show the guides behind the objects	guides to the back
+HelplinesMove=on	Show guide lines while moving an object	turn on lines while moving
+HelplinesMove=off	Hide guide lines while moving an object	turn off lines while moving
+SnapBorder=on	Snap to the slide's edges	turn on snap to page margins
+SnapBorder=off	Stop snapping to the slide's edges	turn off snap to page margins
+SnapFrame=on	Snap to other objects	turn on snap to object border
+SnapFrame=off	Stop snapping to other objects	turn off snap to object border
+SnapPoints=on	Snap to the points of other objects	turn on snap to object points
+SnapPoints=off	Stop snapping to the points of other objects	turn off snap to object points
+
+## Writer styles
+StyleApply?Style:string=Heading%201&FamilyName:string=ParagraphStyles	Make this a main heading	heading one|main heading|make this a heading|heading 1	this is the title of the chapter
+StyleApply?Style:string=Heading%202&FamilyName:string=ParagraphStyles	Make this a second level heading	heading two|heading 2|make this a subheading	a smaller heading
+StyleApply?Style:string=Heading%203&FamilyName:string=ParagraphStyles	Make this a third level heading	heading three|heading 3
+StyleApply?Style:string=Heading%204&FamilyName:string=ParagraphStyles	Make this a fourth level heading	heading four|heading 4
+StyleApply?Style:string=Title&FamilyName:string=ParagraphStyles	Make this the title of the document	title style|make this the document title
+StyleApply?Style:string=Subtitle&FamilyName:string=ParagraphStyles	Make this the subtitle of the document	subtitle style|make this the document subtitle
+StyleApply?Style:string=Text%20body&FamilyName:string=ParagraphStyles	Make this ordinary text	body text|ordinary text|normal text style	this is no heading
+StyleApply?Style:string=Quotations&FamilyName:string=ParagraphStyles	Make this a quotation	quotation style|make this a quotation
+StyleApply?Style:string=Default%20Paragraph%20Style&FamilyName:string=ParagraphStyles	Use the default style	default style|default paragraph style
+StyleApply?Style:string=Strong%20Emphasis&FamilyName:string=CharacterStyles	Emphasize this strongly	strong emphasis
+StyleApply?Style:string=Emphasis&FamilyName:string=CharacterStyles	Emphasize this	emphasize this|emphasis
+
+## Writer insert
+InsertPagebreak	Start a new page	insert a page break|page break|start a new page|new page in the document	continue on the next sheet of paper
+InsertColumnBreak	Start a new column	insert a column break|column break
+InsertTable?Columns:short={number}&Rows:short=3	Insert a table with some columns	insert a table with {number} columns|table with {number} columns|make a table with {number} columns
+InsertFootnoteDialog	Choose a footnote or endnote	footnote settings for this note
+InsertFootnote	Insert a footnote	insert a footnote|add a footnote|footnote	a small note at the bottom of the page
+InsertEndnote	Insert an endnote	insert an endnote|add an endnote|endnote
+InsertPageNumberField	Insert the page number into the text	insert the page number into the text|page number in the text
+InsertPageCountField	Insert the number of pages	insert the page count|insert the number of pages
+InsertDateField	Insert today's date into the text	insert the date into the text|write today's date into the text
+InsertTimeField	Insert the time into the text	insert the time into the text
+InsertTitleField	Insert the document's title	insert the document title
+InsertPageHeader?PageStyle:string=Default%20Page%20Style&On:bool=true	Add a header to the pages	add a page header|insert a page header|turn on the page header	the same line at the top of every page
+InsertPageFooter?PageStyle:string=Default%20Page%20Style&On:bool=true	Add a footer to the pages	add a page footer|insert a page footer|turn on the page footer	the same line at the bottom of every page
+InsertMultiIndex	Insert a table of contents	insert a table of contents|table of contents|add a table of contents	a list of all chapters
+InsertCaptionDialog	Add a caption	insert a caption|add a caption
+InsertBookmark	Insert a bookmark into the document	insert a bookmark into the document
+InsertReferenceField	Insert a cross reference	insert a cross reference|cross reference
+InsertAuthoritiesEntry	Insert a source for the bibliography	insert a citation|add a source for the bibliography
+InsertFrame	Insert a text frame	insert a text frame
+InsertSection	Insert a section	insert a section
+InsertEnvelope	Write an envelope	insert an envelope|print an envelope
+InsertBreak	Choose a kind of break	insert a manual break
+InsertDropdownContentControl	Insert a drop-down list into the document	insert a dropdown list into the document
+InsertCheckboxContentControl	Insert a check box into the document	insert a checkbox into the document
+InsertDateContentControl	Insert a date picker into the document	insert a date picker into the document
+
+## Writer pages
+PageDialog	Change the page settings	page settings|page style|change the margins|page setup	the paper is too small|wider margins
+PageColumnDialog	Choose the number of columns	text columns|number of columns|columns dialog	write like in a newspaper
+TitlePageDialog	Add title pages	title page|add a title page
+Watermark	Put a watermark behind the text	watermark|add a watermark	write draft behind the text
+LineNumberingDialog	Number the lines in the margin	line numbering|line numbers
+PrintLayout	Show the pages as they are printed	print layout|page layout view
+BrowseView	Show the document as a web page	web layout|web view of the document
+PrintPreview	Show how it will be printed	print preview|show the print preview	how will it look on paper
+ClosePreview	Close the print preview	close the print preview
+ControlCodes=on	Show the formatting marks	show the formatting marks|show the paragraph marks
+ControlCodes=off	Hide the formatting marks	hide the formatting marks|hide the paragraph marks
+Ruler=on	Show the rulers of the document	show the document ruler
+Ruler=off	Hide the rulers of the document	hide the document ruler
+WordCountDialog	Count the words	count the words|word count|how many words are there|how many words did i write	is my essay long enough
+GotoPage	Go to a page of the document	go to a page of the document|go to page dialog
+
+## Writer moving and selecting
+GoToStartOfDoc	Go to the start of the document	go to the start of the document|start of the document|beginning of the document
+GoToEndOfDoc	Go to the end of the document	go to the end of the document|end of the document
+GoToStartOfNextPage	Go to the start of the next page of the document	next page of the document
+GoToStartOfPrevPage	Go to the start of the previous page of the document	previous page of the document
+GoToNextPara	Go to the next paragraph	next paragraph|go to the next paragraph
+GoToPrevPara	Go to the previous paragraph	previous paragraph|go to the previous paragraph
+GoToNextSentence	Go to the next sentence	next sentence|go to the next sentence
+GoToPrevSentence	Go to the previous sentence	previous sentence|go to the previous sentence
+GoToNextWord	Go to the next word	next word|go to the next word
+GoToPrevWord	Go to the previous word	previous word|go to the previous word
+SelectWord	Select the word	select the word|select this word|mark the word
+SelectSentence	Select the sentence	select the sentence|select this sentence|mark the sentence
+SelectText	Select the paragraph	select the paragraph|select this paragraph|mark the paragraph
+EndOfParaSel	Select up to the end of the paragraph	select to the end of the paragraph
+StartOfParaSel	Select from the start of the paragraph	select to the start of the paragraph
+EndOfLineSel	Select up to the end of the line	select to the end of the line
+StartOfLineSel	Select from the start of the line	select to the start of the line
+EndOfDocumentSel	Select up to the end of the document	select to the end of the document
+StartOfDocumentSel	Select from the start of the document	select to the start of the document
+WordRightSel	Select one more word	select one more word|select the next word
+WordLeftSel	Select the word before	select the word before|select the previous word
+CharRightSel	Select one more letter	select one more letter
+CharLeftSel	Select the letter before	select the letter before
+DelToEndOfWord	Delete the rest of the word	delete the rest of the word
+DelToStartOfWord	Delete the start of the word	delete the start of the word
+DelToEndOfSentence	Delete the rest of the sentence	delete the rest of the sentence
+DelToEndOfPara	Delete the rest of the paragraph	delete the rest of the paragraph
+DelLine	Delete the line	delete this line|delete the line of text
+
+## Writer review
+TrackChanges=on	Record all changes	track changes|turn on track changes|record my changes	mark everything that i change
+TrackChanges=off	Stop recording changes	stop tracking changes|turn off track changes
+ShowTrackedChanges=on	Show the recorded changes	show the tracked changes|show the changes
+ShowTrackedChanges=off	Hide the recorded changes	hide the tracked changes|hide the changes
+NextTrackedChange	Go to the next change	next change|go to the next change
+PreviousTrackedChange	Go to the previous change	previous change|go to the previous change
+AcceptTrackedChange	Accept this change	accept this change|accept the change
+AcceptTrackedChangeToNext	Accept this change and go on	accept and go on
+RejectTrackedChange	Reject this change	reject this change|reject the change
+RejectTrackedChangeToNext	Reject this change and go on	reject and go on
+!AcceptAllTrackedChanges	Accept all changes	accept all changes
+!RejectAllTrackedChanges	Reject all changes	reject all changes
+AcceptTrackedChanges	Go through the list of changes	manage the changes|list of changes
+ThesaurusDialog	Find another word for this one	thesaurus|open the thesaurus
+Hyphenate	Split long words at the end of lines	hyphenation|hyphenate the text
+UpdateAll	Bring everything in the document up to date	update everything in the document
+UpdateAllIndexes	Bring the table of contents up to date	update the table of contents
+UpdateFields	Bring the page numbers and dates up to date	update the fields
+SpellingAndGrammarDialog	Check spelling and grammar	check the grammar|grammar check|check spelling and grammar
+MergeDialog	Write to many people at once	mail merge|start the mail merge	the same letter to all parents
+CompareDocuments	Compare with another document	compare documents|compare this with another document
+
+## Writer tables
+EntireCell	Select the cell	select the cell|select this cell
+SplitTable	Split the table in two	split the table
+MergeTable	Join two tables	join the tables|merge the tables
+HeadingRowsRepeat	Repeat the heading of the table on every page	repeat the table heading
+TableNumberFormatDialog	Choose how numbers look in the table	number format of the table
+ConvertTextToTable	Turn text into a table	convert text to table|turn the text into a table
+ConvertTableToText	Turn the table into text	convert table to text|turn the table into text
+
+## Calc moving
+JumpToNextTable	Go to the next sheet	next sheet|go to the next sheet
+JumpToPrevTable	Go to the previous sheet	previous sheet|go to the previous sheet
+JumpToTable?Nr:long={number}	Go to a sheet by its number	go to sheet {number}|sheet {number}|sheet number {number}
+GoToCell?ToPoint:string=A1	Go to the first cell	go to the first cell|go to cell a one|first cell
+GoToEndOfData	Go to the last cell with something in it	go to the last cell|last cell
+GoDown	Go one cell down	one cell down|cell below|next row
+GoUp	Go one cell up	one cell up|cell above|previous row
+GoRight	Go one cell to the right	one cell right|one cell to the right|next column
+GoLeft	Go one cell to the left	one cell left|one cell to the left|previous column
+GoDownToEndOfData	Go to the end of the column	end of the column|go to the end of the column
+GoUpToStartOfData	Go to the start of the column	start of the column|go to the start of the column
+GoRightToEndOfData	Go to the end of the row	end of the row|go to the end of the row
+GoLeftToStartOfData	Go to the start of the row	start of the row|go to the start of the row
+SelectColumn	Select the column of the sheet	select the whole column
+SelectRow	Select the row of the sheet	select the whole row
+SelectData	Select all cells with something in them	select the data|select all the data
+SelectTables	Select sheets	select sheets
+
+## Calc calculating
+AutoSum	Add up the numbers	sum|add up the numbers|calculate the sum|sum this column|total	how much is that together
+AutoSum?Function:string=average	Calculate the average	average|calculate the average|average of these numbers	the mean of the grades
+AutoSum?Function:string=count	Count the numbers	count the numbers
+AutoSum?Function:string=max	Find the largest number	largest number|find the highest number|maximum
+AutoSum?Function:string=min	Find the smallest number	smallest number|find the lowest number|minimum
+FunctionDialog	Choose a function	function wizard|insert a function|choose a function
+Calculate	Calculate again	calculate again|recalculate
+CalculateHard	Calculate everything again	recalculate everything
+ToggleFormula=on	Show the formulas	show the formulas
+ToggleFormula=off	Show the results instead of the formulas	hide the formulas
+GoalSeekDialog	Find the number that gives a result	goal seek
+InsertCurrentDate	Write today's date into the cell	write today's date into the cell|date in this cell
+InsertCurrentTime	Write the time into the cell	write the time into the cell|time in this cell
+DefineName	Give these cells a name	name these cells|define a name
+
+## Calc rows and columns
+InsertCell	Insert cells	insert cells
+!DeleteCell	Delete the cells	delete the cells
+!ClearContents	Empty the cells	clear the cells|empty the cells|clear the contents
+HideRow	Hide the row	hide the row|hide this row|hide the rows
+ShowRow	Show hidden rows	show the hidden rows|unhide the rows
+HideColumn	Hide the column	hide the column|hide this column|hide the columns
+ShowColumn	Show hidden columns	show the hidden columns|unhide the columns
+RowHeight	Set the height of the row	row height|change the row height
+ColumnWidth	Set the width of the column	column width|change the column width
+SetOptimalColumnWidthDirect	Make the column as wide as its text	fit the column width|column as wide as the text	i can't read the whole cell
+FreezePanes	Keep the rows and columns before this cell in view	freeze the panes|freeze rows and columns|unfreeze the panes	the headings must stay visible
+SplitWindow	Split the sheet into parts	split the sheet view
+FillDown	Fill the cells below	fill down|copy down
+FillRight	Fill the cells to the right	fill right|copy to the right
+FillUp	Fill the cells above	fill up
+FillLeft	Fill the cells to the left	fill left
+FillSeries	Continue a series	fill series|continue the series|number the rows
+ToggleMergeCells	Merge or split the cells of the sheet	merge these cells of the sheet
+WrapText	Break long text in the cell	wrap the text|wrap text	the text runs into the next cell
+
+## Calc sorting and filters
+SortAscending	Sort from small to large	sort ascending|sort from a to z|sort from small to large|sort the names	put them in alphabetical order
+SortDescending	Sort from large to small	sort descending|sort from z to a|sort from large to small	the best grade first
+DataSort	Sort with settings	sort dialog|sort with settings|sort by several columns
+DataFilterAutoFilter	Switch the filter arrows on or off	auto filter|filter arrows|turn on the filter|turn off the filter	show only some of the rows
+DataFilterStandardFilter	Filter with settings	standard filter|filter with settings
+DataFilterRemoveFilter	Show all rows again	remove the filter|reset the filter
+DataDataPilotRun	Make a pivot table	pivot table|insert a pivot table|make a pivot table
+Validation	Allow only certain values	data validation|allow only certain values
+TextToColumns	Split text into columns	text to columns|split the text into columns
+DataConsolidate	Combine data from several places	consolidate the data
+DataSubTotals	Calculate subtotals	subtotals
+
+## Calc looks
+NumberFormatStandard	Show plain numbers	standard number format|plain numbers
+NumberFormatCurrency	Show the numbers as money	format as currency|show as money|currency
+NumberFormatPercent	Show the numbers as percent	format as percent|show as percent|percent format
+NumberFormatDate	Show the numbers as dates	format as date|date format
+NumberFormatTime	Show the numbers as times	format as time|time format
+NumberFormatDecimal	Show two decimals	format as number|two decimals
+NumberFormatScientific	Show the numbers in scientific notation	scientific notation|scientific format
+NumberFormatIncDecimals	Show one more decimal	one more decimal|more decimals|add a decimal place
+NumberFormatDecDecimals	Show one decimal less	one decimal less|fewer decimals|remove a decimal place
+BackgroundColor?BackgroundColor:long=16776960	Color the cells yellow	color the cells yellow|yellow cells	mark these cells
+BackgroundColor?BackgroundColor:long=9498256	Color the cells green	color the cells green|green cells
+BackgroundColor?BackgroundColor:long=16751001	Color the cells red	color the cells red|red cells
+BackgroundColor?BackgroundColor:long=11393254	Color the cells blue	color the cells blue|blue cells
+BackgroundColor?BackgroundColor:long=16762880	Color the cells orange	color the cells orange|orange cells
+BackgroundColor?BackgroundColor:long=13882323	Color the cells gray	color the cells gray|gray cells
+BackgroundColor?BackgroundColor:long=-1	Remove the color of the cells	remove the cell color|no cell color
+ConditionalFormatDialog	Color cells by their value	conditional formatting|color cells by their value	low grades in red
+ColorScaleFormatDialog	Color cells from low to high	color scale
+DataBarFormatDialog	Show the numbers as bars in the cells	data bars
+IconSetFormatDialog	Show the numbers as small signs	icon set
+FormatCellDialog	Change the settings of the cells	format the cells|cell settings|format cells
+AutoFormat	Choose a design for the table	auto format the table
+PageFormatDialog	Change the page settings of the sheet	sheet page settings
+PagebreakMode	Show where the pages end	page break view|show the page breaks
+NormalViewMode	Go back to the normal view of the sheet	normal sheet view
+DefinePrintArea	Print only these cells	set the print area|define the print area
+DeletePrintArea	Print the whole sheet again	clear the print area
+
+## Calc sheets
+Add	Add a sheet at the end	add a sheet|new sheet|add a new sheet|insert a sheet	one more sheet
+Insert	Insert a sheet with settings	insert a sheet with settings
+RenameTable	Rename the sheet	rename the sheet|rename this sheet
+!Remove	Delete the sheet	delete the sheet|delete this sheet
+Move	Move or copy the sheet	copy the sheet|move the sheet|duplicate the sheet
+Hide	Hide the sheet	hide the sheet|hide this sheet
+Show	Show hidden sheets	show the hidden sheets
+TabBgColor	Choose a color for the sheet's tab	color the sheet tab

@@ -1,0 +1,51 @@
+{
+  "commands": [
+    {
+      "phrases": ["open our lesson today", "open the presentation", "start the lesson"],
+      "action": "file.open",
+      "target": "1",
+      "reply": "Opening today's lesson."
+    },
+    {
+      "phrases": [
+        "next",
+        "next slide",
+        "next slide please",
+        "go to the next slide",
+        "go forward"
+      ],
+      "action": "presentation.next",
+      "reply": "Next slide."
+    },
+    {
+      "phrases": ["previous slide", "go to the previous slide", "go back", "back one slide"],
+      "action": "presentation.previous",
+      "reply": "Going back."
+    },
+    {
+      "phrases": ["first slide", "go to the first slide", "start over"],
+      "action": "presentation.first",
+      "reply": "Back to the beginning."
+    },
+    {
+      "phrases": ["last slide", "go to the last slide"],
+      "action": "presentation.last",
+      "reply": "This is the last slide."
+    },
+    {
+      "phrases": ["close the presentation", "end the slideshow", "close the slides"],
+      "action": "presentation.close",
+      "reply": "Closing the presentation."
+    },
+    {
+      "phrases": ["greet the class", "say hello to the class"],
+      "action": "assistant.say",
+      "reply": "Good day, class! Are you ready to learn?"
+    },
+    {
+      "phrases": ["stop listening", "take a break"],
+      "action": "assistant.stop",
+      "reply": "Okay, I'll stop listening."
+    }
+  ]
+}

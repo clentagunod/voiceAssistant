@@ -1,0 +1,74 @@
+"""Helpers for working with other programs on this computer."""
+
+import os
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote, urlsplit
+
+SYSTEM_PYTHON = "/usr/bin/python3"  # for the programs in helpers
+
+
+def run_tool(*command: str, seconds: float = 5, send: str | None = None) -> str | None:
+    """Run a program without a shell. None if it is missing, fails or takes too long.
+
+    `send` goes to its standard input, where no other program can read it."""
+    try:
+        return subprocess.run(  # noqa: S603 - fixed programs, checked arguments
+            command,
+            input=send,
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=seconds,
+            env={**os.environ, "LC_ALL": "C.UTF-8"},  # The output must not depend on the language.
+        ).stdout
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+
+
+def start_program(*command: str) -> None:
+    """Start a program without a shell and let it run on. Raises OSError if that fails."""
+    subprocess.Popen(  # noqa: S603 - programs from a list or the user, no shell
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        cwd=Path.home(),
+    )
+
+
+def is_same_file(path: str, other: Path) -> bool:
+    """Also if one of them is a link to the other."""
+    try:
+        return path == str(other) or os.path.samefile(path, other)
+    except (OSError, ValueError):
+        return False
+
+
+def is_started_with(process: int, path: Path) -> bool:
+    """Whether a program was given this file or folder when it was started, or has it open."""
+    folder = Path("/proc", str(process))
+    try:
+        begun_in = os.readlink(folder / "cwd")
+        given = (folder / "cmdline").read_text(errors="replace").split("\0")
+        opened = list((folder / "fd").iterdir())
+    except OSError:
+        return False  # It has ended, or it belongs to somebody else.
+    places = [unquote(urlsplit(g).path) if g.startswith("file://") else g for g in given if g]
+    return any(is_same_file(os.path.join(begun_in, place), path) for place in places) or any(
+        is_same_file(str(link), path) for link in opened
+    )
+
+
+def wait_for(check: Callable[[], Any], seconds: float) -> Any:
+    """Repeat a check until it gives something. None if that takes too long."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if result := check():
+            return result
+        time.sleep(0.15)
+    return None

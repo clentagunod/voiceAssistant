@@ -1,0 +1,11 @@
+# conda env create -f environment.yml
+name: voiceassist
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  # Must be 3.12: LibreOffice's Python bridge on Mint 22 / Ubuntu 24.04 is built for it.
+  - python=3.12
+  - pip
+  - pip:
+      - -e .[dev]

@@ -1,0 +1,420 @@
+# What the assistant can do on this computer. See listed.py for how a line works.
+## Files
+^files about {number}	Say what kind of file it is	what is file {number}|what is file number {number}|what kind of file is number {number}	tell me about file {number}
+^files count	Say which file numbers there are	which files do i have|how many files do i have|list my files	what can you open for me
+^file close {number}	Close a file	close file {number}|close file number {number}|exit file {number}|exit file number {number}|quit file {number}|close the file number {number}|close document number {number}	close number {number}|exit number {number}|i am done with file {number}|close a file|exit a file
+^file close	Close the file in front	close the file|close this file|exit the file|exit this file|close the document|close this document	i am done with this file|put this file away
+^file front {number}	Bring a file to the front	switch to file {number}|switch to file number {number}|bring up file {number}|bring file {number} to the front	go back to file {number}|where is file {number}|switch to another file
+^file minimize {number}	Hide a file	minimize file {number}|minimize file number {number}|hide file {number}|hide file number {number}	put file {number} away|minimize a file
+^file maximize {number}	Make a file as big as possible	maximize file {number}|maximize file number {number}	make file {number} bigger|maximize a file
+^file save {number}	Save a file	save file {number}|save file number {number}|save the changes in file {number}	keep my changes in file {number}|save one of my files
+*find {text}	Find files in the folders on the Files page	find my files {text}|find files {text}|find my {text}|find the file {text}|find a file {text}|look for my files {text}|look for files {text}|look for my {text}|search my files for {text}|search my folders for {text}|search for my files {text}|search for files {text}|search for the file {text}	find my files|find a file|search my files|where did i save {text}|where is my file {text}	What should I look for?
+*found open {number}	Open a file that was found	open result {number}|open result number {number}|open the {number} result|open found file {number}	open what you found
+*found keep {number}	Give a found file a number of its own	keep result {number}|keep result number {number}|add result {number} to my files|give result {number} a number	i will need this result again
+
+## Searching the internet
+search https://www.google.com/search?q={text}	Search with Google	search google for {text}|search for {text}|google {text}|look up {text}|search the web for {text}|search the internet for {text}|google search {text}|search for {text} on google|look for {text} on google	search google|search the web|search the internet|find {text} on the internet	What should I search for?
+search https://www.google.com/search?udm=2&q={text}	Search for pictures	search pictures of {text}|show me pictures of {text}|find pictures of {text}|search google images for {text}|show me a picture of {text}|search for pictures of {text}|search for images of {text}|find images of {text}	search for pictures|what does {text} look like	Pictures of what?
+search https://www.youtube.com/results?search_query={text}	Search on YouTube	search youtube for {text}|find {text} on youtube|look for {text} on youtube|play {text} on youtube|youtube {text}|show me a video about {text}|find a video about {text}|search for {text} on youtube|search for videos about {text}|find videos about {text}	search youtube|find a video|{text} on youtube	What should I look for on YouTube?
+search https://en.wikipedia.org/w/index.php?search={text}	Look up on Wikipedia	search wikipedia for {text}|look up {text} on wikipedia|find {text} on wikipedia|wikipedia {text}|search for {text} on wikipedia|look for {text} on wikipedia	search wikipedia|{text} on wikipedia	What should I look up on Wikipedia?
+search https://www.google.com/maps/search/{text}	Show a place on the map	show {text} on the map|find {text} on the map|show me {text} on a map|search google maps for {text}|search for {text} on the map|look for {text} on the map|find {text} on google maps	where is {text}|search the map|find a place on the map	Which place?
+search https://www.google.com/maps/dir/?api=1&destination={text}	Show the way to a place	directions to {text}|show me the way to {text}|how do i get to {text}	navigate to {text}|how far is it to {text}	To which place?
+search https://news.google.com/search?q={text}	Search the news	search the news for {text}|show me news about {text}|find news about {text}|search for news about {text}	search the news|what is new about {text}	News about what?
+search https://www.google.com/search?q=weather+{text}	Show the weather in a place	weather in {text}|show the weather in {text}|what is the weather in {text}|how is the weather in {text}	will it rain in {text}	In which place?
+search https://www.merriam-webster.com/dictionary/{text}	Look up a word	define {text}|what does {text} mean|look up the word {text}|definition of {text}|meaning of {text}	look up a word|explain the word {text}	Which word?
+search https://www.thesaurus.com/browse/{text}	Find words with the same meaning	synonyms for {text}|another word for {text}|find synonyms for {text}	what is another word for {text}	Synonyms for which word?
+search https://translate.google.com/?sl=auto&tl=en&op=translate&text={text}	Translate into English	translate {text} into english|translate {text} to english	what is {text} in english	What should I translate?
+search https://translate.google.com/?sl=auto&tl=tl&op=translate&text={text}	Translate into Filipino	translate {text} into filipino|translate {text} into tagalog|translate {text} to tagalog	what is {text} in filipino|what is {text} in tagalog	What should I translate?
+search https://translate.google.com/?sl=auto&tl=es&op=translate&text={text}	Translate into Spanish	translate {text} into spanish|translate {text} to spanish	what is {text} in spanish	What should I translate?
+search https://translate.google.com/?sl=auto&tl=fr&op=translate&text={text}	Translate into French	translate {text} into french|translate {text} to french	what is {text} in french	What should I translate?
+search https://translate.google.com/?sl=auto&tl=de&op=translate&text={text}	Translate into German	translate {text} into german|translate {text} to german	what is {text} in german	What should I translate?
+search https://translate.google.com/?sl=auto&tl=ja&op=translate&text={text}	Translate into Japanese	translate {text} into japanese|translate {text} to japanese	what is {text} in japanese	What should I translate?
+search https://translate.google.com/?sl=auto&tl=ko&op=translate&text={text}	Translate into Korean	translate {text} into korean|translate {text} to korean	what is {text} in korean	What should I translate?
+search https://translate.google.com/?sl=auto&tl=zh-CN&op=translate&text={text}	Translate into Chinese	translate {text} into chinese|translate {text} to chinese	what is {text} in chinese	What should I translate?
+search https://scholar.google.com/scholar?q={text}	Search for studies	search google scholar for {text}|find studies about {text}|find research about {text}|search for studies about {text}|search for research about {text}	search google scholar|scientific articles about {text}	Studies about what?
+search https://www.google.com/search?udm=36&q={text}	Search for books	search books about {text}|find books about {text}|search google books for {text}|search for books about {text}	search for books	Books about what?
+search https://www.khanacademy.org/search?page_search_query={text}	Search on Khan Academy	search khan academy for {text}|find {text} on khan academy|search for {text} on khan academy	search khan academy	What should I look for on Khan Academy?
+search https://www.britannica.com/search?query={text}	Search in Britannica	search britannica for {text}|look up {text} in britannica	search britannica	What should I look up?
+search https://www.pinterest.com/search/pins/?q={text}	Search on Pinterest	search pinterest for {text}|find {text} on pinterest|find ideas for {text}|search for {text} on pinterest	search pinterest	Ideas for what?
+search https://pixabay.com/images/search/{text}	Search for free pictures	find free pictures of {text}|search pixabay for {text}|search for free pictures of {text}	pictures of {text} that i may use	Free pictures of what?
+search https://duckduckgo.com/?q={text}	Search with DuckDuckGo	search duckduckgo for {text}|search privately for {text}	search duckduckgo	What should I search for?
+search https://www.wolframalpha.com/input?i={text}	Work something out with WolframAlpha	ask wolfram alpha {text}|search wolfram alpha for {text}	ask wolfram alpha	What should it work out?
+search https://stackoverflow.com/search?q={text}	Search on Stack Overflow	search stack overflow for {text}|find {text} on stack overflow|search for {text} on stack overflow	search stack overflow	What should I search for?
+search https://github.com/search?q={text}	Search on GitHub	search github for {text}|find {text} on github|search for {text} on github	search github	What should I search for?
+search https://mail.google.com/mail/u/0/#search/{text}	Search in Gmail	search gmail for {text}|search my email for {text}|find the email about {text}|search my mail for {text}|search for {text} in my email|find {text} in my email	search my email|search gmail	What should I look for in your email?
+search https://drive.google.com/drive/search?q={text}	Search in Google Drive	search my drive for {text}|search google drive for {text}|find {text} in my drive|search for {text} in my drive|look for {text} in my drive	search my drive|search google drive	What should I look for in your drive?
+search https://www.facebook.com/search/top?q={text}	Search on Facebook	search facebook for {text}|find {text} on facebook|search for {text} on facebook|look for {text} on facebook	search facebook	What should I look for on Facebook?
+search https://open.spotify.com/search/{text}	Search on Spotify	search spotify for {text}|find {text} on spotify|play {text} on spotify|search for {text} on spotify	search spotify	What should I look for on Spotify?
+search https://www.amazon.com/s?k={text}	Search on Amazon	search amazon for {text}|find {text} on amazon|search for {text} on amazon|look for {text} on amazon	search amazon	What should I look for on Amazon?
+search https://www.reddit.com/search/?q={text}	Search on Reddit	search reddit for {text}|find {text} on reddit|search for {text} on reddit	search reddit	What should I look for on Reddit?
+
+## Websites
+site {text}	Open any website	open the website {text}|open website {text}|go to the website {text}|visit the website {text}|visit {text}|browse to {text}	open a website|the website {text}	Which address?
+site https://www.google.com/search?q=weather	Show the weather	what is the weather|how is the weather|how is the weather today|show me the weather|weather forecast	will it rain today|do i need an umbrella|is it going to rain
+site https://news.google.com	Show the news	show me the news|what is in the news|open google news|today's news	what is happening in the world
+site https://www.google.com	Open Google
+site https://mail.google.com	Open Gmail	open my email|open my mail|check my email|check my mail	do i have new mail|did somebody write to me
+site https://mail.google.com/mail/u/0/#inbox?compose=new	Write a new email	write an email|write a new email|new email|compose an email	i want to write to somebody
+site https://drive.google.com	Open Google Drive	open my drive
+site https://classroom.google.com	Open Google Classroom	open my classroom|open classroom	show my online classes
+site https://docs.google.com/document	Open Google Docs
+site https://docs.google.com/spreadsheets	Open Google Sheets
+site https://docs.google.com/presentation	Open Google Slides
+site https://docs.google.com/forms	Open Google Forms
+site https://docs.new	Start a new Google document	new google document|new google doc|create a google doc
+site https://sheets.new	Start a new Google spreadsheet	new google spreadsheet|new google sheet|create a google sheet
+site https://slides.new	Start a new Google presentation	new google presentation|create a google presentation
+site https://forms.new	Start a new Google form	new google form|create a google form	make an online quiz
+site https://calendar.google.com	Open Google Calendar	open my calendar|show my calendar	what is on my calendar
+site https://meet.google.com	Open Google Meet
+site https://maps.google.com	Open Google Maps	open the map|show me the map|open maps
+site https://translate.google.com	Open Google Translate	open the translator	i need a translation
+site https://photos.google.com	Open Google Photos	open my photos
+site https://keep.google.com	Open Google Keep
+site https://earth.google.com/web	Open Google Earth	show me the globe	look at the earth from above
+site https://scholar.google.com	Open Google Scholar
+site https://contacts.google.com	Open Google Contacts	open my contacts
+site https://www.youtube.com	Open YouTube
+site https://music.youtube.com	Open YouTube Music
+site https://www.facebook.com	Open Facebook
+site https://www.messenger.com	Open Messenger	open facebook messenger
+site https://www.instagram.com	Open Instagram
+site https://x.com	Open Twitter	open x
+site https://www.tiktok.com	Open TikTok
+site https://web.whatsapp.com	Open WhatsApp
+site https://web.telegram.org	Open Telegram
+site https://www.linkedin.com	Open LinkedIn
+site https://www.pinterest.com	Open Pinterest
+site https://www.reddit.com	Open Reddit
+site https://discord.com/app	Open Discord
+site https://en.wikipedia.org	Open Wikipedia
+site https://chatgpt.com	Open ChatGPT	open chat gpt
+site https://claude.ai	Open Claude
+site https://gemini.google.com	Open Gemini
+site https://copilot.microsoft.com	Open Copilot
+site https://www.office.com	Open Microsoft Office	open office online|open microsoft 365
+site https://outlook.live.com	Open Outlook
+site https://onedrive.live.com	Open OneDrive
+site https://teams.microsoft.com	Open Microsoft Teams	open teams
+site https://app.zoom.us	Open Zoom	open the zoom website
+site https://www.canva.com	Open Canva
+site https://kahoot.com	Open Kahoot
+site https://create.kahoot.it	Open my Kahoots	create a kahoot|make a kahoot
+site https://kahoot.it	Join a Kahoot	join a kahoot|play kahoot
+site https://wayground.com	Open Quizizz	open wayground
+site https://quizlet.com	Open Quizlet
+site https://www.blooket.com	Open Blooket
+site https://www.gimkit.com	Open Gimkit
+site https://wordwall.net	Open Wordwall
+site https://edpuzzle.com	Open Edpuzzle
+site https://nearpod.com	Open Nearpod
+site https://padlet.com	Open Padlet
+site https://www.mentimeter.com	Open Mentimeter
+site https://www.slido.com	Open Slido
+site https://www.khanacademy.org	Open Khan Academy
+site https://phet.colorado.edu	Open PhET	open the science simulations|open phet simulations
+site https://www.geogebra.org	Open GeoGebra
+site https://www.desmos.com/calculator	Open Desmos	open the graphing calculator	draw a graph of a function
+site https://www.coursera.org	Open Coursera
+site https://www.udemy.com	Open Udemy
+site https://www.duolingo.com	Open Duolingo
+site https://www.grammarly.com	Open Grammarly
+site https://www.merriam-webster.com	Open the dictionary	open a dictionary
+site https://www.britannica.com	Open Britannica	open the encyclopedia
+site https://kids.nationalgeographic.com	Open National Geographic Kids
+site https://www.nasa.gov	Open NASA
+site https://www.ted.com	Open TED	open ted talks
+site https://ptable.com	Open the periodic table	show me the periodic table	all chemical elements
+site https://www.gutenberg.org	Open Project Gutenberg	open the free books
+site https://archive.org	Open the Internet Archive
+site https://www.wolframalpha.com	Open WolframAlpha	open wolfram alpha
+site https://www.bbc.com/news	Open BBC News	open bbc
+site https://edition.cnn.com	Open CNN
+site https://www.netflix.com	Open Netflix
+site https://open.spotify.com	Open Spotify
+site https://soundcloud.com	Open SoundCloud
+site https://www.twitch.tv	Open Twitch
+site https://github.com	Open GitHub
+site https://stackoverflow.com	Open Stack Overflow
+site https://www.amazon.com	Open Amazon
+site https://pixabay.com	Open Pixabay
+site https://unsplash.com	Open Unsplash
+site https://www.remove.bg	Remove the background of a picture	remove the background of a picture|open remove bg	cut the person out of the photo
+site https://www.ilovepdf.com	Open the PDF tools	merge pdf files|open i love pdf	put two pdf files together|make a pdf smaller
+site https://excalidraw.com	Open an empty whiteboard	open a whiteboard|open the whiteboard	i want to draw something for the class
+site https://wheelofnames.com	Open the wheel of names	open the wheel|spin the wheel|open a random wheel
+site https://fast.com	Test the internet speed	test the internet speed|run a speed test|how fast is the internet	why is the internet so slow
+site https://time.is	Show the exact time	show me the world clock|open the world clock
+
+## New documents
+new swriter	Start a new document	new document|new text document|create a new document|create a document|new writer document	i want to write something
+new scalc	Start a new spreadsheet	new spreadsheet|create a new spreadsheet|create a spreadsheet|new calc document	i need a list with numbers
+new simpress	Start a new presentation	new presentation|create a new presentation|create a presentation|new slides	a brand new presentation
+new sdraw	Start a new drawing	new drawing|create a new drawing|create a drawing	i want to draw something
+
+## Browser
+web open	Open the browser	open the browser|open my browser|start the browser|open the internet|browse the internet|browse the web	i want to go online
+web ctrl+t	Open a new tab	new tab|open a new tab|open another tab
+web ctrl+w	Close this tab	close this tab|close the tab|close tab	i don't need this tab any more
+web ctrl+shift+t	Bring back the closed tab	reopen the closed tab|reopen the last tab|bring back the tab|undo close tab	i closed the wrong tab
+web ctrl+pagedown	Go to the next tab	next tab|switch to the next tab|go to the next tab
+web ctrl+pageup	Go to the previous tab	previous tab|switch to the previous tab|go to the previous tab|go back one tab
+web tab {number}	Go to a tab by its number	tab {number}|go to tab {number}|switch to tab {number}|open tab {number}|tab number {number}	the {number} tab|go to a tab
+web ctrl+9|alt+9	Go to the last tab	last tab|go to the last tab
+web ctrl+l alt+enter	Open this page in a second tab	duplicate this tab|duplicate the tab|copy this tab
+web alt+left	Go back in the browser	browser back|go back in the browser|back to the last website|go back one website	the page i was on before|return to the website before
+web alt+right	Go forward in the browser	browser forward|go forward in the browser|forward one website
+web f5	Load the page again	reload the page|refresh the page|reload this page|refresh this page|refresh	the page looks broken|load it again
+web escape	Stop loading the page	stop loading|stop loading the page
+web alt+home	Go to the browser's home page	open my home page|go to my home page
+*web find {text}	Find words on the page	find {text} on this page|find {text} on the page|search this page for {text}|look for {text} on this page|search for {text} on this page|search for {text} on the page	where does it say {text}|search this page	Which words?
+web ctrl+g	Find the same words again	find the next one|next match|find it again
+web ctrl+shift+g	Go back to the match before	previous match|find the previous one
+web ctrl+d	Bookmark this page	bookmark this page|add a bookmark|save this page as a bookmark	remember this page|keep this website
+web ctrl+shift+b	Show or hide the bookmarks	show my bookmarks|hide my bookmarks|show the bookmarks bar|hide the bookmarks bar
+web ctrl+h	Show the browser's history	show my browser history|open the browser history	which websites did i visit
+web ctrl+j|ctrl+shift+y	Show what the browser downloaded	show the browser downloads|open the browser downloads
+web ctrl+n	Open a new browser window	new browser window|open a new browser window
+web ctrl+shift+n|ctrl+shift+p	Open a private window	private window|open a private window|incognito window|open an incognito window	browse without leaving a trace
+!*web restart	Restart the browser so that I can read its pages	restart the browser|restart my browser|close and reopen the browser
+web ctrl+l	Go to the address bar	go to the address bar|select the address|address bar
+web ctrl+0	Show the page in its normal size	normal page size|reset the page zoom	the page is too big
+
+## Music and video
+media Play	Play	play|play the video|play the music|resume the video|resume the music|continue the video|continue the music|keep playing	play it|let it run|go on with the video
+media Pause	Pause	pause|pause the video|pause the music|pause it|stop the video|stop the music|stop playing	hold the video|hold it there
+media Next	Play the next one	next song|next video|next track|skip this song|skip this video|play the next song|play the next video	i don't like this song|another song please
+media Previous	Play the one before	previous song|previous video|previous track|play the previous song|play the last song again	the song before this
+media about	Say what is playing	what is playing|which song is this|what song is this|which song is playing|what is this song called	who sings this
+media forward	Skip ten seconds ahead	fast forward|skip ahead|skip ahead a little|forward the video	this part is boring|a little further
+media forward {duration}	Skip ahead	skip ahead {duration}|fast forward {duration}|forward {duration}|jump ahead {duration}|skip {duration}	{duration} ahead
+media back	Go back ten seconds	rewind|rewind the video|rewind a little|go back a few seconds	i missed that|show that part again
+media back {duration}	Go back in the video	rewind {duration}|go back {duration}|jump back {duration}	{duration} back
+web f	Fill the screen with the video	full screen video|make the video full screen|video full screen|leave the full screen video	make the video bigger|make the video small again
+web c	Switch the subtitles on or off	subtitles on|subtitles off|turn on the subtitles|turn off the subtitles|captions on|captions off|turn on the captions|turn off the captions	i want to read along
+web m	Mute only the video	mute the video|unmute the video
+web greater	Play the video faster	play the video faster|speed up the video|faster video	this video is too slow
+web less	Play the video slower	play the video slower|slow down the video|slower video	this video is too fast
+web 0	Start the video from the beginning	start the video again|restart the video|play the video from the beginning
+
+## Windows
+window next	Switch to the other window	next window|switch windows|switch to the other window|go to the other window|go back to the last window|previous window	the other program|what i had open before
+switch {text}	Switch to an open window	switch to {text}|go to the {text} window|show the {text} window|switch to the {text} window|bring up {text}	switch to a window|where is my {text} window	Which one?
+quit {text}	Close an app	close {text}|quit {text}|exit {text}|close the app {text}|exit the app {text}	close an app|i am done with {text}	Which one?
+app minimize {text}	Hide an app	minimize {text}|minimize the app {text}	minimize an app	Which one?
+app maximize {text}	Make an app as big as possible	maximize {text}|maximize the app {text}	maximize an app	Which one?
+window close	Close this window	close the window|close this window|exit this window|close this app|close the app|exit this app|exit the app|close this program	i am done with this window
+!window close-all	Close all windows	close all windows|close everything|close all programs|close all apps
+window minimize	Hide this window	minimize the window|minimize this window|minimize this|hide the window|minimize	put this window away
+window hide-all	Show the desktop	show the desktop|minimize all windows|hide all windows|minimize everything	hide everything quickly|clear the screen
+window show-all	Bring back all windows	bring back the windows|bring back my windows|show all windows again|show my windows again
+window maximize	Make this window as big as possible	maximize the window|maximize this window|maximize this|maximize|make the window bigger	the window is too small
+window restore	Make this window smaller again	restore the window|make the window smaller|normal window size	the window is too big
+window left	Put this window on the left half	window on the left|put the window on the left|move the window to the left|put this window on the left side|left half of the screen
+window right	Put this window on the right half	window on the right|put the window on the right|move the window to the right|put this window on the right side|right half of the screen
+window center	Put this window in the middle	center the window|put the window in the middle|window in the middle
+window on-top	Keep this window in front	keep this window on top|keep the window on top|always on top	this window must stay visible
+window not-on-top	Stop keeping this window in front	stop keeping this window on top|not always on top
+window list	Say what is open	which windows are open|what is open|which programs are open|which apps are open	what do i have open
+workspace {number}	Go to a workspace	workspace {number}|go to workspace {number}|switch to workspace {number}|workspace number {number}	go to a workspace
+workspace next	Go to the next workspace	next workspace|go to the next workspace
+workspace previous	Go to the previous workspace	previous workspace|go to the previous workspace
+window to {number}	Take this window to a workspace	move this window to workspace {number}|move the window to workspace {number}|take this window to workspace {number}	move the window to another workspace
+
+## Scrolling and keys
+scroll 6	Scroll down	scroll down|scroll down a bit|move the page down	further down|show me what comes below
+scroll -6	Scroll up	scroll up|scroll up a bit|move the page up	further up|show me what is above
+scroll 20	Scroll down a lot	scroll down a lot|scroll far down
+scroll -20	Scroll up a lot	scroll up a lot|scroll far up
+key pagedown	One screen down	page down|scroll one page down|one screen down
+key pageup	One screen up	page up|scroll one page up|one screen up
+key ctrl+home	Go to the top	scroll to the top|go to the top|top of the page|go to the top of the page
+key ctrl+end	Go to the bottom	scroll to the bottom|go to the bottom|bottom of the page|go to the bottom of the page
+*key enter	Press Enter	press enter|hit enter|press return|enter key
+*key escape	Press Escape	press escape|hit escape|escape key
+*key tab	Go to the next field	press tab|next field|go to the next field|tab key
+*key shift+tab	Go to the field before	previous field|go to the previous field|press shift tab
+*key space	Press the space bar	press space|press the space bar|space bar
+*key backspace	Delete the letter before	press backspace|delete the last letter|backspace
+*key ctrl+backspace	Delete the word before	delete the last word|delete the word before
+*key delete	Press Delete	press delete|delete key
+*key up	Press the up key	press up|arrow up|up arrow|press the up key
+*key down	Press the down key	press down|arrow down|down arrow|press the down key
+*key left	Press the left key	press left|arrow left|left arrow|press the left key
+*key right	Press the right key	press right|arrow right|right arrow|press the right key
+*key home	Go to the start of the line	go to the start of the line|start of the line|press home
+*key end	Go to the end of the line	go to the end of the line|end of the line|press end
+*key f2	Rename what is selected	press f2|rename this file|rename it
+*key f11	Press F11	press f11|toggle full screen
+*key menu	Open the menu of what is selected	press the menu key|menu key|open the context menu
+
+## Clicking
+*click numbers	Put numbers on everything that can be clicked	show numbers|show the numbers|number everything|show me the numbers	what can i click here
+*click left {number}	Click a number	click {number}|click number {number}|click on {number}|click on number {number}	take number {number}|click a number
+*click left {text}	Click something by its name	click {text}|click on {text}|tick {text}|click the button {text}	click on something	What should I click?
+*click left	Click where the mouse is	click|click here|left click
+*click double {number}	Double-click a number	double click {number}|double click number {number}|double click on {number}
+*click double {text}	Double-click something by its name	double click {text}|double click on {text}
+*click double	Double-click where the mouse is	double click|double click here
+*click right {number}	Right-click a number	right click {number}|right click number {number}|right click on {number}
+*click right {text}	Right-click something by its name	right click {text}|right click on {text}
+*click right	Right-click where the mouse is	right click|right click here
+*click hover {number}	Move the mouse to a number	move the mouse to {number}|move the mouse to number {number}|point at {number}|point at number {number}
+*click hover {text}	Move the mouse to something	move the mouse to {text}|point at {text}
+*click grid	Put a grid of numbers over the screen	show grid|show the grid|show a grid|show the number grid	the numbers don't show what i want to click
+*click zoom {number}	Make the grid finer around a number	zoom in on {number}|zoom in on number {number}|finer grid at {number}|open grid {number}
+*click hide	Take the numbers away	hide numbers|hide the numbers|hide grid|hide the grid|remove the numbers|remove the grid|close the grid
+*mouse up {number}	Move the mouse up some pixels	move the mouse up {number}|mouse up {number}
+*mouse up	Move the mouse up a little	move the mouse up|mouse up
+*mouse down {number}	Move the mouse down some pixels	move the mouse down {number}|mouse down {number}
+*mouse down	Move the mouse down a little	move the mouse down|mouse down
+*mouse left {number}	Move the mouse left some pixels	move the mouse left {number}|mouse left {number}
+*mouse left	Move the mouse left a little	move the mouse left|move the mouse to the left|mouse left
+*mouse right {number}	Move the mouse right some pixels	move the mouse right {number}|mouse right {number}
+*mouse right	Move the mouse right a little	move the mouse right|move the mouse to the right|mouse right
+
+## Typing
+*~type text {text}	Type something	type {text}|type in {text}|type the words {text}|write the words {text}	type something	What should I type?
+*~type letters {text}	Type letters that you spell	spell {text}|type the letter {text}|type the letters {text}|spell the letters {text}		Which letters?
+*type saved {text}	Type a text that you saved	insert my {text}|insert the text {text}|paste my {text}|insert the saved text {text}	insert a saved text	Which one?
+*mode spelling	Spell something letter by letter	start spelling|spelling mode|let me spell it|i will spell it|spell it|spell a word|spell my password	i want to spell something
+*mode dictation	Type everything you say	start dictation|start dictating|dictation mode|type what i say|type everything i say|take dictation|write down what i say	i want to dictate something
+mode undo	Take back what was typed last	scratch that|remove what you typed|take back the last part
+mode newline	Start a new line	new line|next line|start a new line
+mode paragraph	Start a new paragraph	new paragraph|start a new paragraph
+~mode say	Read back what was typed	read it back|read that back|what did i type|what did i spell	what have you written so far
+mode stop	Stop what you are doing	stop dictation|stop dictating|stop typing|stop spelling|finish dictation|finish spelling|end dictation|stop	i am done with that
+*press {text}	Press keys	press {text}|hit {text}|press the keys {text}	press a key	Which keys?
+
+## Logins
+*~login password	Fill in the password for this window	fill in my password|type my password|enter my password|insert my password|fill in the password|type in my password|put in my password
+*~login password {text}	Fill in the password of a login	fill in my password for {text}|type my password for {text}|enter my password for {text}|type in my password for {text}|put in my password for {text}
+*~login user	Fill in the user name for this window	fill in my user name|type my user name|enter my user name|fill in my username|type my username|type in my user name|type in my username
+*~login user {text}	Fill in the user name of a login	fill in my user name for {text}|type my user name for {text}|type in my user name for {text}|fill in my username for {text}|type my username for {text}|type in my username for {text}|enter my username for {text}
+*~login both	Fill in the user name and the password for this window	fill in my login|log me in|sign me in	let me in here
+*~login both {text}	Fill in the user name and the password of a login	log me in to {text}|log in to {text}|sign me in to {text}|fill in my login for {text}
+
+## Reminders
+remind add {text}	Remind you of something	remind me {text}|set a reminder {text}|add a reminder {text}	remind me|set a reminder|don't let me forget {text}	When, and of what?
+remind alarm {text}	Set an alarm	set an alarm {text}|set the alarm {text}|set my alarm {text}|wake me up {text}|alarm {text}	set an alarm|wake me up	For what time?
+remind again {duration}	Remind you again after some time	remind me again in {duration}|snooze for {duration}|snooze {duration}	
+remind again	Remind you again in ten minutes	remind me again|remind me again later|snooze|snooze the alarm	ten more minutes|let me sleep a little longer
+remind stop	Stop the alarm	stop the alarm|turn off the alarm|alarm off|i am awake	stop ringing|i heard you
+remind list	Say what you will be reminded of	what are my reminders|which reminders do i have|read my reminders|show my reminders|what are my alarms	what did i want to do today
+remind remove {number}	Delete a reminder	delete reminder {number}|delete reminder number {number}|cancel reminder {number}|cancel reminder number {number}|remove reminder {number}|remove reminder number {number}	delete a reminder|cancel a reminder|cancel an alarm
+
+## Notes and to-do list
+note add {text}	Put something on your list	note {text}|take a note {text}|make a note {text}|add {text} to my list|had {text} to my list|put {text} on my list|add {text} to my to do list|add to my list {text}|remember to {text}	take a note|make a note|add something to my list	What should I write down?
+note list	Read your list	what is on my list|what is on my to do list|read my list|read my to do list|read my notes|what do i have to do	what is left to do|did i forget something
+note done {number}	Tick something off your list	number {number} is done|i finished number {number}|check off number {number}|cross off number {number}|mark number {number} as done	tick something off
+note done {text}	Tick something off by its words	mark {text} as done|cross off {text}|check off {text}|i finished {text}	
+note remove {number}	Delete something from your list	delete note {number}|delete note number {number}|remove number {number} from my list|delete number {number} from my list|remove note {number}	delete a note
+note tidy	Delete what is finished	remove the finished ones|clear the finished ones|delete the finished ones|clean up my list	
+
+## Class
+^class pick	Pick a student	pick a student|choose a student|pick another student|pick someone|choose someone|pick a name	who is next|whose turn is it
+class groups {number}	Make groups	make {number} groups|divide the class into {number} groups|form {number} groups|split the class into {number} groups	make groups|i need {number} teams
+class size {number}	Make groups of the same size	make groups of {number}|groups of {number}|divide the class into groups of {number}|split the class into groups of {number}	{number} students in each group
+class use {text}	Change to another class	use class {text}|switch to class {text}|change to class {text}|this is class {text}|switch to the class {text}|change to the class {text}	use another class	Which class?
+class again	Let everyone be picked again	everyone can be picked again|everybody can be picked again|start picking again	
+
+## Lesson notes
+mode notes	Write down the lesson	take notes|start taking notes|take lesson notes|write down the lesson|write down my lesson|start the lesson notes	take notes of my lesson|remember what i say in this lesson
+^mode notes-end	Stop writing down the lesson	stop taking notes|finish the notes|end the notes|stop the notes|finish the lesson notes|stop writing down the lesson	the lesson is over
+lesson open	Open the notes of the last lesson	open my lesson notes|open the lesson notes|show my lesson notes|show me the lesson notes|open the last lesson notes	what did i say in the last lesson
+
+## Scoreboard
+score 1 {text}	Give a point	point for {text}|a point for {text}|give {text} a point|a point to {text}|add a point for {text}|one point for {text}|give {text} one point|one point to {text}|add one point for {text}|point to {text}	give a point	For which team?
+score 2 {text}	Give two points	two points for {text}|give {text} two points|two points to {text}|add two points for {text}	give two points	For which team?
+score 3 {text}	Give three points	three points for {text}|give {text} three points|three points to {text}|add three points for {text}	give three points	For which team?
+score 4 {text}	Give four points	four points for {text}|give {text} four points|four points to {text}|add four points for {text}	give four points	For which team?
+score 5 {text}	Give five points	five points for {text}|give {text} five points|five points to {text}|add five points for {text}	give five points	For which team?
+score 10 {text}	Give ten points	ten points for {text}|give {text} ten points|ten points to {text}|add ten points for {text}	give ten points	For which team?
+score -1 {text}	Take a point away	minus one for {text}|minus one point for {text}|take a point from {text}|take a point away from {text}|take away a point from {text}|one point less for {text}	take a point away	From which team?
+^score show	Show the score	show the score|show the scoreboard|show me the score|what is the score|open the scoreboard|keep the score on the screen	who is winning|how many points do we have
+^score hide	Hide the score	hide the score|hide the scoreboard|close the scoreboard|hide the board|close the board	
+!score reset	Start the score again	reset the score|clear the score|start a new game|delete the score	
+
+## Reading aloud
+mode reading	Read aloud what is selected, or the page	read this|read this aloud|read it to me|read this to me|read aloud|read it aloud|read the selected text|read the text	what does it say here|my eyes are tired
+mode reading-page	Read the page, the slide or the document aloud	read the page|read this page|read the whole page|read the slide|read this slide|read the slide aloud|read the document|read this document|read the page aloud	read everything to me
+mode reading-on	Go on reading	keep reading|continue reading|go on reading|read on	read some more
+^mode reading-end	Stop reading	stop reading|stop reading aloud	that is enough reading
+
+## Your day
+day briefing	Tell you about your day	good morning|good afternoon|good evening|brief me|give me my briefing|daily briefing|tell me about my day|how does my day look	what is planned for today|what do i have to know today
+answer {text}	Work out a sum or answer a question	answer the question {text}|calculate {text}|how much is {text}	answer a question|i have a question|calculate something	What do you want to know?
+
+## Computer
+*power lock	Lock the screen	lock the screen|lock the computer|lock my computer|lock my screen	i am leaving for a moment|nobody may use my computer now
+!*power suspend	Put the computer to sleep	put the computer to sleep|suspend the computer|let the computer sleep|sleep mode
+!*power halt	Shut down the computer	shut down the computer|shut the computer down|turn off the computer|switch off the computer|power off the computer|shut down	turn everything off|we are done for today
+!*power reboot	Restart the computer	restart the computer|reboot the computer|reboot	start the computer again
+!*power logout	Log you out	log me out|log out|log off|sign out of the computer	somebody else wants to use the computer
+light up	Make the screen brighter	brighter|brightness up|make the screen brighter|increase the brightness|turn up the brightness	the screen is too dark|i can hardly see the screen
+light down	Make the screen darker	darker|brightness down|make the screen darker|lower the brightness|turn down the brightness	the screen is too bright|the screen hurts my eyes
+light {number}	Set the brightness	brightness {number} percent|set the brightness to {number} percent|brightness {number}|screen brightness {number} percent	set the brightness|change the brightness
+light max	Full brightness	full brightness|maximum brightness|as bright as possible
+light min	Lowest brightness	lowest brightness|minimum brightness|as dark as possible
+tell battery	Say how full the battery is	how much battery is left|battery level|what is the battery level|how full is the battery|check the battery|how is the battery	do i have to plug in the computer|is the computer charging
+energy power-saver	Save power	power saving mode|save power|save the battery|turn on power saving	the battery must last longer
+energy balanced	Use normal power	balanced mode|normal power mode|turn off power saving
+energy performance	Use full power	performance mode|full power|turn on performance mode	make the computer faster
+wifi on	Turn on the Wi-Fi	wifi on|turn on the wifi|turn on wi-fi|switch on the wifi
+*wifi off	Turn off the Wi-Fi	wifi off|turn off the wifi|turn off wi-fi|switch off the wifi
+wifi about	Say which Wi-Fi is used	which wifi is this|which wifi am i using|what is the name of the wifi|how good is the wifi	am i in the right network
+tell internet	Say whether the internet works	is the internet working|am i online|check the internet connection|do we have internet
+tell address	Say the computer's network address	what is my ip address|tell me my ip address|ip address
+bluetooth on	Turn on Bluetooth	bluetooth on|turn on bluetooth|switch on bluetooth
+*bluetooth off	Turn off Bluetooth	bluetooth off|turn off bluetooth|switch off bluetooth
+quiet on	Keep notifications away	do not disturb|turn on do not disturb|no notifications|hide the notifications	nothing may pop up now
+quiet off	Show notifications again	turn off do not disturb|show notifications again|notifications on	messages may pop up again
+screenshot screen	Take a picture of the screen	take a screenshot|screenshot|make a screenshot|capture the screen|take a picture of the screen	save what i see
+screenshot window	Take a picture of this window	take a screenshot of this window|take a screenshot of the window|capture this window
+screenshot area	Take a picture of a part of the screen	take a screenshot of an area|capture a part of the screen|capture an area	only a part of the screen
+*record start	Record the screen and your voice as a video	record my screen|record the screen|start recording|start recording my screen|start a screen recording|start the recording|make a video of my screen	make a video of what i do|the absent students should see this later
+record stop	Stop recording and save the video	stop recording|stop the recording|stop recording my screen|end the recording|finish the recording|save the recording	that is enough for the video
+record about	Say whether it is recording, and for how long	are you recording|are you still recording|am i being recorded|is the recording on|how long have you been recording	does anything get recorded right now
+tell disk	Say how much space is left	how much space is left|how much disk space is left|check the disk space|how full is the disk	can i save more files
+tell memory	Say how much memory is free	how much memory is free|how much memory is left|check the memory
+tell processor	Say how busy the computer is	how busy is the computer|how busy is the processor|check the processor	why is the computer so slow
+tell temperature	Say how hot the computer is	how hot is the computer|what is the temperature of the computer|is the computer hot
+tell time-on	Say how long the computer has been on	how long has the computer been on|how long has the computer been running
+tell system	Say which system this is	which linux is this|which system is this|about this computer
+
+## Folders
+folder DOWNLOAD	Open the Downloads folder	open my downloads|show my downloads|open downloads
+*tidy downloads	Sort the files in Downloads into folders	tidy my downloads|tidy up my downloads|clean up my downloads|sort my downloads|organize my downloads|tidy the downloads folder|sort the downloads folder	my downloads are a mess
+*tidy undo	Put the sorted files back	put them back|put the files back|put my downloads back|undo the tidying|undo the sorting	i liked my downloads better before
+folder DOCUMENTS	Open the Documents folder	open my documents|show my documents|open documents
+folder PICTURES	Open the Pictures folder	open my pictures|show my pictures|open pictures
+folder MUSIC	Open the Music folder	open my music|show my music
+folder VIDEOS	Open the Videos folder	open my videos|show my videos
+folder DESKTOP	Open the Desktop folder	open my desktop folder
+folder home	Open my personal folder	open my home folder|open my personal folder|open the file manager|show my files	i am looking for a file
+folder trash	Open the trash	open the trash|show the trash|open the recycle bin	i want to get back a deleted file
+
+## Settings
+settings xfce4-settings-manager	Open the settings	open the settings|open the system settings|open the computer settings|open the control panel
+settings xfce4-display-settings	Open the display settings	open the screen settings|change the resolution
+settings xfce4-display-settings --minimal	Choose what the projector shows	connect the projector|show this on the projector|mirror the screen|projector settings|connect the tv	the projector stays black|the class can't see my screen
+settings pavucontrol	Open the sound settings	choose the speaker|open the volume control	the sound comes from the wrong speaker
+settings nm-connection-editor	Open the network settings	open the wifi settings|open the internet settings
+settings blueman-manager	Open the Bluetooth settings	connect a bluetooth device|pair a bluetooth device
+settings system-config-printer	Open the printer settings of the computer	open the printers|add a printer|show my printers	the printer doesn't work
+settings xfce4-keyboard-settings	Open the keyboard settings
+settings xfce4-mouse-settings	Open the mouse settings	open the touchpad settings	the mouse is too fast
+settings xfce4-power-manager-settings	Open the power settings	open the battery settings	the screen turns off too early
+settings xfce4-appearance-settings	Open the appearance settings	change the desktop theme|change the look of the desktop
+settings xfdesktop-settings	Open the desktop settings	change the wallpaper|change the desktop picture
+settings xfwm4-settings	Open the window settings
+settings xfce4-notifyd-config	Open the notification settings
+settings xfce4-session-settings	Open the startup settings	change what starts with the computer
+settings xfce4-accessibility-settings	Open the accessibility settings
+settings xfce4-taskmanager	Open the task manager	show running programs|show the running programs	which program slows down the computer
+settings mintupdate	Open the update manager	check for updates|install the updates|update the computer
+settings mintinstall	Open the software manager	install a new program|open the software store|open the app store	i need a new program
+settings gnome-disks	Open the disk manager	show my disks
+settings onboard	Show the on-screen keyboard	open the on screen keyboard|show the keyboard on the screen	my keyboard doesn't work
+settings xfce4-appfinder	Find an app	find an app|open the app finder|show all apps
+settings xfce4-popup-whiskermenu	Open the start menu	open the start menu|show the start menu|open the menu

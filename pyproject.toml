@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "voiceassist"
+version = "0.1.0"
+description = "Offline voice assistant that runs your computer and your lessons by voice"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "faster-whisper>=1.2.1,<2",
+    "piper-tts>=1.9,<2",
+    "PySide6-Essentials>=6.8,<7",
+    "sounddevice>=0.5,<1",
+    "rapidfuzz>=3.10,<5",
+    "typer>=0.15,<1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-qt>=4.4", "ruff>=0.9"]
+
+[project.scripts]
+voiceassist = "voiceassist.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+voiceassist = ["core/*.npy", "actions/*.tsv"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "models: needs the downloaded speech and matching models",
+    "recognition: needs the downloaded voice recognition model",
+    "gpu: needs an NVIDIA graphics card and the downloaded library for it",
+    "language: needs the downloaded AI model",
+    "impress: needs LibreOffice and an X display (use xvfb-run)",
+    "screen: needs xfwm4 and an empty X display (use xvfb-run)",
+]
