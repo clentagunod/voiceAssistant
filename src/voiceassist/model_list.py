@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 _HUB = "https://huggingface.co"
 _PIPER = "rhasspy/piper-voices/resolve/6992629d6fdfcf57cbf19cae34e747a532a390f6"
+# Made by fans, and not a part of Piper's own collection. See “Licences” in the README.
+_JARVIS = "jgkawell/jarvis/resolve/37f8763122312665f091d1fc760abaf1f79b02cc/en/en_GB/jarvis/medium"
 
 
 @dataclass(frozen=True)
@@ -207,11 +209,39 @@ MODELS: tuple[Model, ...] = (
         (4_970, "7e1f4634af596d83cca997fb7a931ba80b70f8a316a2655ee69c55365e0ace14"),
     ),
     _voice(
+        "Lessac",
+        "Woman, American.",
+        "en/en_US/lessac/medium",
+        (63_201_294, "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f"),
+        (4_885, "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0"),
+    ),
+    _voice(
+        "Amy",
+        "Woman, American.",
+        "en/en_US/amy/medium",
+        (63_221_984, "cf9ccdec59f05adee47173f6fb4d89e8b0c5f30c178748d2572fe4efd1d2724c"),
+        (6_289, "27490c2197e3e7b566b051fc0b1dae21200e72b44c209731419effdbbe0789e5"),
+    ),
+    _voice(
         "Cori",
         "Woman, British, with a clearer sound.",
         "en/en_GB/cori/high",
         (114_219_352, "470b4dd634c98f8a4850d7626ffc3dfc90774628eeef6605a6dd8f88f30a5903"),
         (4_963, "9e7fb5b5671612c22f3c81cbe46c1ae87b031a4632bcb509e499dad6f1e2adec"),
+    ),
+    _voice(
+        "Alba",
+        "Woman, Scottish.",
+        "en/en_GB/alba/medium",
+        (63_221_984, "1f9da809b6da1ef4190bb5dd6cce4f4af803274539e9cf9e0693085150bac3d7"),
+        (6_295, "ed4b1f015a8aae5eb26d4bdeed7b712c660f5698a0dd954aa6df9c8be60b900b"),
+    ),
+    _voice(
+        "Jenny (Dioco)",  # Her licence asks for this name.
+        "Woman, Irish.",
+        "en/en_GB/jenny_dioco/medium",
+        (63_221_984, "62ba183a504cfcd8816ec1b50ee856ed318ccc9dd22fd0bedd7d839c95dfa20e"),
+        (6_375, "2d28804145e37cf6b277d17417769a2c84f6e4157273678dfe495240cc6e00e9"),
     ),
     _voice(
         "Joe",
@@ -228,11 +258,46 @@ MODELS: tuple[Model, ...] = (
         (4_965, "af60f177b6b550f3d7a302720c0fb89e7f94a82b5dca464775ef63b1c69ba09a"),
     ),
     _voice(
+        "Ryan",
+        "Man, American.",
+        "en/en_US/ryan/medium",
+        (63_221_984, "33b53106e049f68a51f014e4fa10bf5a04e0f7d6668692dc05228cc4554c1d71"),
+        (6_382, "d29061675e660113d51f81650e922134d94cab750271f9ce2bcb05121f925a60"),
+    ),
+    _voice(
         "Northern English Male",
         "Man, British.",
         "en/en_GB/northern_english_male/medium",
         (63_221_984, "41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb"),
         (6_267, "0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013"),
+    ),
+    _voice(
+        "Alan",
+        "Man, British.",
+        "en/en_GB/alan/medium",
+        (63_221_984, "149984ff0aedb53d9d5a0051f5ce5d0532bca5237d7a8f16ec624d4d98904dd1"),
+        (6_251, "7031e69a78c5341023de991664157704abc5c2e1e8068cdf0e91c7338fcfe685"),
+    ),
+    Model(
+        "jarvis-medium",
+        VOICE,
+        "Jarvis",
+        "Man, British. Made by fans to sound like the computer in the Iron Man films. Only for "
+        "yourself.",
+        _files(
+            "piper",
+            _JARVIS,
+            (
+                "jarvis-medium.onnx",
+                63_511_038,
+                "3f6534bd4050931b4c7d16ef777bafa2d90eb1e7baa8af9358623ffe609506da",
+            ),
+            (
+                "jarvis-medium.onnx.json",
+                7_266,
+                "f2c2d77f64ed6e771fc7d2defa59cd47d6bd03c3e7602c732d63ea46954f2553",
+            ),
+        ),
     ),
     Model(
         "Qwen3.5-0.8B",

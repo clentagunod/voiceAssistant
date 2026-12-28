@@ -18,6 +18,7 @@ from voiceassist.runtime import (
     MicrophoneError,
     keep_listening,
     open_microphone,
+    own_commands,
     parts_in_use,
 )
 from voiceassist.storage.database import Database
@@ -52,6 +53,7 @@ class Engine(QObject):
         self._assistant: Assistant | None = None
         self._thread: threading.Thread | None = None
         self._cancelled = threading.Event()
+        self._outdated = threading.Event()  # Something was changed that only counts from the start.
         self._running = False
         self._live_words = False
         self._start_asleep = False
@@ -96,6 +98,7 @@ class Engine(QObject):
             self._thread.join()  # Already past its last signal, so this returns at once.
         self._running = True
         self._cancelled.clear()
+        self._outdated.clear()
         self.loading.emit()
         self._thread = threading.Thread(target=self._work, name="assistant", daemon=True)
         self._thread.start()
@@ -155,8 +158,15 @@ class Engine(QObject):
         Some settings only count from the start. With `starts_again`, that is as soon as nothing is
         running that would end by it, such as a timer.
         """
+        if starts_again:
+            self._outdated.set()  # One that is still loading may have read the old settings.
         if self._assistant:
             self._assistant.request_reload(commands, starts_again)
+
+    def restart(self) -> None:
+        """Start again for what was chosen meanwhile, as soon as nothing is running that would end
+        by it. Raises a CommandError if it couldn't start any more with the user's own commands."""
+        self.reload(own_commands(), starts_again=True)
 
     @Slot()
     def _on_loading(self) -> None:
@@ -190,10 +200,13 @@ class Engine(QObject):
     def _begin(self, assistant: Assistant) -> bool:
         assistant.live_words = self._live_words
         self._assistant = assistant
+        if self._outdated.is_set():
+            assistant.request_reload(own_commands(), starts_again=True)
         return not self._cancelled.is_set()
 
     def _before_again(self) -> None:
         self._assistant = None
+        self._outdated.clear()
         self.loading.emit()
 
     def _work(self) -> None:

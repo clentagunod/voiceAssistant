@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QScrollArea, QVBoxLayout, QWidget
 
 from voiceassist.audio.gpu import graphics_card
+from voiceassist.core.commands import CommandError
 from voiceassist.model_list import (
     CHOSEN_BY,
     LANGUAGE,
@@ -24,6 +25,8 @@ from voiceassist.paths import models_dir
 from voiceassist.runtime import load_voice, parts_in_use, remove_model, use_model
 from voiceassist.storage.database import Database
 from voiceassist.ui.engine import Downloader, Engine
+from voiceassist.ui.notice import NoticeBar
+from voiceassist.ui.orb import Mood
 from voiceassist.ui.widgets import Page, button, confirm, label, restyle
 
 _SECTIONS = (
@@ -62,6 +65,10 @@ class ModelCard(QWidget):
     """One model, with what can be done with it right now."""
 
     changed = Signal(str, bool)  # what happened, and whether it is a problem
+    downloading = Signal()  # It has begun, is further than before, or is being cancelled.
+    downloaded = Signal(str)  # empty when successful or cancelled, otherwise the problem
+    wanted = Signal()  # "Use" was pressed
+    restart_wanted = Signal()
 
     def __init__(self, model: Model, database: Database, engine: Engine) -> None:
         super().__init__()
@@ -70,6 +77,7 @@ class ModelCard(QWidget):
         self._engine = engine
         self._received: dict[str, int] = {}  # of each file, in KB
         self.is_downloading = False
+        self.is_moving = False  # It has begun. Downloads take turns, so one may have to wait.
         self.downloader = Downloader()
         self.downloader.progress.connect(self._on_progress)
         self.downloader.done.connect(self._on_downloaded)
@@ -80,9 +88,10 @@ class ModelCard(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.state = label(wrap=False)
         self.listen = button("Listen", self._listen)
-        self.use = button("Use", self._use)
+        self.use = button("Use", self.wanted.emit)
+        self.restart = button("Restart now", self.restart_wanted.emit)
         self.delete = button("Delete", self._delete, "danger")
-        self.download = button("Download", self._download)
+        self.download = button("Download", self.start_download)
         self.cancel = button("Cancel", self._cancel)
         self.progress = QProgressBar()
         self.progress.setMaximum(model.size // 1024)
@@ -96,7 +105,8 @@ class ModelCard(QWidget):
         row.setContentsMargins(14, 10, 14, 10)
         row.addLayout(texts, stretch=1)
         row.addWidget(self.state)
-        for each in (self.listen, self.use, self.delete, self.download, self.cancel):
+        buttons = self.listen, self.use, self.restart, self.delete, self.download, self.cancel
+        for each in buttons:
             each.setAccessibleName(f"{each.text()} {model.name}")
             row.addWidget(each)
         self.refresh()
@@ -109,20 +119,23 @@ class ModelCard(QWidget):
         here = self.is_here
         used = self.model.key in parts_in_use(self._database)
         loaded = self.model.key in self._engine.models
+        self.is_used = used and here
+        self.needs_restart = self.is_used and self._engine.is_running and not loaded
+        self.can_be_used = here and not used and self.model.job in CHOSEN_BY
         text = ""
         if used and not here:
             text = "" if self.is_downloading else "Needed"
         elif used:
-            text = "In use" if loaded or not self._engine.is_running else "In use after a restart"
+            text = "In use after a restart" if self.needs_restart else "In use"
         elif loaded:
             text = "In use until a restart"
         self.state.setText(text)
         self.state.setVisible(bool(text))
-        restyle(self.state, "good" if used and here else "muted")
-        is_mine = here and not used
+        restyle(self.state, "good" if self.is_used else "muted")
         self.listen.setVisible(here and self.model.job == VOICE)
-        self.use.setVisible(is_mine and self.model.job in CHOSEN_BY)
-        self.delete.setVisible(is_mine and not loaded and bool(self.model.files))
+        self.use.setVisible(self.can_be_used)
+        self.restart.setVisible(self.needs_restart)
+        self.delete.setVisible(here and not (used or loaded) and bool(self.model.files))
         self.download.setVisible(not here and not self.is_downloading)
         if not here:
             self.download.setText(f"Download ({as_size(bytes_left(models_dir(), self.model.key))})")
@@ -131,7 +144,7 @@ class ModelCard(QWidget):
 
     # --- Download -----------------------------------------------------------------------
 
-    def _download(self) -> None:
+    def start_download(self) -> None:
         missing = missing_models(models_dir(), self.model.key)
         self._received = {f.path: f.size // 1024 for f in self.model.files if f not in missing}
         self.is_downloading = True
@@ -139,39 +152,36 @@ class ModelCard(QWidget):
         self.progress.setFormat("Waiting…")
         self.cancel.setEnabled(True)
         self.refresh()
+        self.downloading.emit()
         self.downloader.start(self.model.key)
 
     def _on_progress(self, name: str, done: int, _total: int) -> None:
+        self.is_moving = True
         self._received[name] = done
         self.progress.setValue(sum(self._received.values()))
         if self.cancel.isEnabled():
             self.progress.setFormat("%p%")
+        self.downloading.emit()
 
     def _cancel(self) -> None:
         self.cancel.setEnabled(False)
         self.progress.setFormat("Cancelling…")
+        self.downloading.emit()
         self.downloader.cancel()
 
     def _on_downloaded(self, problem: str) -> None:
-        self.is_downloading = False
-        done = f"{self.model.name} is ready." if self.is_here else ""
-        self.changed.emit(problem or done, bool(problem))
+        self.is_downloading = self.is_moving = False
+        self._engine.models.discard(self.model.key)  # A running assistant started without it.
+        self.downloaded.emit(problem)
 
     # --- The other buttons --------------------------------------------------------------
 
-    def _use(self) -> None:
-        name = self.model.name
-        try:
-            if self.model.files:
-                use_model(self._database, self.model.key)
-            else:
-                self._database.set(CHOSEN_BY[self.model.job], self.model.key)
-        except ModelError as error:
-            self.changed.emit(f"{error}.", True)
+    def choose(self) -> None:
+        """Use it from the next start on. Raises a ModelError if it is gone."""
+        if self.model.files:
+            use_model(self._database, self.model.key)
         else:
-            now = f"{name} is in use now."
-            later = f"To use {name}, turn the assistant off and start it again."
-            self.changed.emit(later if self._engine.is_running else now, False)
+            self._database.set(CHOSEN_BY[self.model.job], self.model.key)
 
     def _delete(self) -> None:
         name, size = self.model.name, as_size(self.model.size)
@@ -196,6 +206,8 @@ class ModelCard(QWidget):
 
 
 class ModelsPage(Page):
+    news = Signal(str, str)  # a title and a text, for whoever doesn't see the window right now
+
     def __init__(self, database: Database, engine: Engine) -> None:
         super().__init__(
             "Models",
@@ -226,13 +238,23 @@ class ModelsPage(Page):
         self.body.addWidget(scroll, stretch=1)
         self.message = label(name="muted")
         self.body.addWidget(self.message)
-        engine.loading.connect(self._refresh_cards)
-        engine.finished.connect(self._refresh_cards)
+        self.notice = NoticeBar()  # The window shows it below all pages.
+        self._about: ModelCard | None = None  # what the question or the problem there is about
+        self._restarting: ModelCard | None = None  # The assistant is to start again for it.
+        self._is_loading = False  # because of that
+        engine.loading.connect(self._on_loading)
+        engine.mood_changed.connect(self._on_mood)
+        engine.failed.connect(self._on_failed)
+        engine.finished.connect(self._on_finished)
         self.refresh()
 
     def _add_card(self, model: Model) -> None:
         card = ModelCard(model, self._database, self._engine)
-        card.changed.connect(self._on_changed)
+        card.changed.connect(lambda *news: self._on_changed(card, *news))
+        card.downloading.connect(self._show_downloads)
+        card.downloaded.connect(lambda problem: self._after_download(card, problem))
+        card.wanted.connect(lambda: self._use(card))
+        card.restart_wanted.connect(lambda: self._restart(card))
         self.cards[model.key] = card
         self._sections[model.job].addWidget(card)
 
@@ -260,10 +282,131 @@ class ModelsPage(Page):
             if key not in self.cards:
                 self._add_card(Model(key, VOICE, key, "Your own voice file.", ()))
 
-    def _on_changed(self, message: str, is_problem: bool) -> None:
+    def _on_changed(self, card: ModelCard, message: str, is_problem: bool) -> None:
         self._say(message, "error" if is_problem else "muted")
         self._refresh_cards()
+        if card is self._about and not card.is_here:  # It was deleted.
+            self.notice.clear()
 
     def _say(self, text: str, name: str = "muted") -> None:
         restyle(self.message, name)
         self.message.setText(text)
+
+    # --- What the bar shows ---------------------------------------------------------------
+
+    def _show_downloads(self) -> None:
+        """Follow the one that is moving. A question stays, unless its model is on the way again."""
+        if self.notice.stays and not (self._about and self._about.is_downloading):
+            return
+        running = [card for card in self.cards.values() if card.is_downloading]
+        if not running:
+            self.notice.clear()
+            return
+        card = next((card for card in running if card.is_moving), running[0])
+        self.notice.follow(f"Downloading {card.model.name}", card.progress, card.cancel)
+
+    def _after_download(self, card: ModelCard, problem: str) -> None:
+        self._refresh_cards()
+        if problem:
+            self._about = card
+            self.notice.explain(problem, "Try again", card.start_download)
+            self.news.emit("Download failed", problem)
+        elif card.is_here:
+            self._offer(card)
+            self.news.emit("Download finished", self.notice.text.text())
+        else:  # It was cancelled.
+            self._show_downloads()
+
+    def _offer(self, card: ModelCard) -> None:
+        """Say that it is here, and ask for what is left to do before it is used."""
+        name, self._about = card.model.name, card
+        if card.needs_restart or (card.can_be_used and self._engine.is_running):
+            self.notice.ask(
+                f"{name} is ready. The assistant has to restart to use it, which takes a few "
+                "seconds.",
+                "Restart now",
+                lambda: self._restart(card),
+            )
+        elif card.can_be_used:
+            self.notice.ask(f"{name} is ready.", "Use it", lambda: self._use(card))
+        else:
+            self.notice.tell(f"{name} is in use now." if card.is_used else f"{name} is ready.")
+
+    def _offer_again(self) -> None:
+        """The assistant was started or turned off, so there may be something else left to do."""
+        if self.notice.stays and self._about and self._about.is_here:
+            self._offer(self._about)
+
+    def _use(self, card: ModelCard) -> None:
+        if not self._choose(card):
+            return
+        if self._restarting and not self._is_loading:  # It is about to restart anyway.
+            self._wait_for_restart(card)
+        else:
+            self._offer(card)
+
+    def _choose(self, card: ModelCard) -> bool:
+        problem = ""
+        try:
+            card.choose()
+        except ModelError as error:
+            problem = f"{error}."
+        self._refresh_cards()
+        if problem:
+            self._about = card
+            self.notice.explain(problem)
+        return not problem
+
+    # --- Starting again -------------------------------------------------------------------
+
+    def _restart(self, card: ModelCard) -> None:
+        """Use it now. A timer, and whatever else would end by that, is finished first."""
+        if card.can_be_used and not self._choose(card):
+            return
+        if not card.needs_restart:  # It was turned off, or started again, just before the click.
+            self._offer(card)
+            return
+        try:
+            self._engine.restart()
+        except CommandError as error:
+            self._about = card
+            problem = "The assistant can't restart, because your own commands can't be used."
+            self.notice.explain(f"{problem} {error}", "Try again", lambda: self._restart(card))
+        else:
+            self._wait_for_restart(card)
+
+    def _wait_for_restart(self, card: ModelCard) -> None:
+        self._about, self._restarting, self._is_loading = None, card, False
+        self.notice.tell(
+            "The assistant restarts as soon as it is free. It finishes a timer, a dictation or a "
+            "recording first.",
+            stays=True,
+        )
+
+    def _on_loading(self) -> None:
+        self._refresh_cards()
+        if self._restarting:
+            self._is_loading = True
+            self.notice.tell(f"Restarting to use {self._restarting.model.name}…", stays=True)
+        else:
+            self._offer_again()
+
+    def _on_mood(self, mood: Mood) -> None:
+        if self._is_loading and mood.is_on:  # It listens again, or sleeps again.
+            self._end_restart()
+
+    def _on_failed(self, message: str) -> None:
+        if self._is_loading:
+            self._restarting, self._is_loading = None, False
+            self.notice.explain(f"The assistant could not restart. {message}")
+
+    def _on_finished(self) -> None:
+        self._refresh_cards()
+        if self._restarting:  # It was turned off instead.
+            self._end_restart()
+        else:
+            self._offer_again()
+
+    def _end_restart(self) -> None:
+        card, self._restarting, self._is_loading = self._restarting, None, False
+        self._offer(card)

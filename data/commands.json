@@ -59,11 +59,13 @@
     },
     {
       "phrases": [
-        "greet the class",
-        "say hello to the class"
+        "introduce",
+        "introduce yourself",
+        "state your business",
+        "state your prime directive"
       ],
       "action": "assistant.say",
-      "reply": "Good day, class! Are you ready to learn?"
+      "reply": "My Name is Ruskin and I am your learning companion for today!"
     },
     {
       "phrases": [
@@ -75,18 +77,11 @@
     },
     {
       "phrases": [
-        "search google for {text}",
-        "search for {text}",
-        "google {text}",
-        "look up {text}",
-        "search the web for {text}",
-        "search the internet for {text}",
-        "google search {text}",
-        "search for {text} on google",
-        "look for {text} on google"
+        "what does your name stands",
+        "what does your name means"
       ],
-      "action": "computer.run",
-      "target": "search https://www.google.com/search?q={text}"
+      "action": "assistant.say",
+      "reply": "My name stands for \"Responsive Utility Skills for Knowledge, Intelligence and Navigation.\""
     }
   ]
 }

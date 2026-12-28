@@ -34,20 +34,24 @@ from voiceassist.models import (
 from voiceassist.paths import models_dir
 from voiceassist.runtime import build_assistant, missing_for_start, remove_model, use_model
 from voiceassist.ui.app import MainWindow
+from voiceassist.ui.orb import Mood
 
 BASE, SMALL, TURBO = "whisper-base.en", "whisper-small.en", "whisper-large-v3-turbo"
 HFC, JOE = "en_US-hfc_female-medium", "en_US-joe-medium"
+JARVIS = "jarvis-medium"
+RESTART = "The assistant has to restart to use it, which takes a few seconds."
 CONTENT = bytes(range(256)) * 4096  # 1 MB, four blocks
 
 
 class Server:
-    """Serves files, and can break off after some bytes."""
+    """Serves files, and can pause or break off after some bytes."""
 
     def __init__(self):
         self.files, self.asked, self.breaks_after = {}, [], None
         self.can_go_on = True
         self.may_answer = threading.Event()
         self.may_answer.set()
+        self.pauses_after, self.may_go_on = 0, threading.Event()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -61,6 +65,10 @@ class Server:
                 self.send_response(206 if start else 200)
                 self.send_header("Content-Length", str(len(content) - start))
                 self.end_headers()
+                if outer.pauses_after:
+                    self.wfile.write(content[start : outer.pauses_after])
+                    outer.may_go_on.wait(10)
+                    start = max(start, outer.pauses_after)
                 self.wfile.write(content[start : outer.breaks_after])
 
             def log_message(self, *_):
@@ -198,6 +206,12 @@ def test_every_model_has_its_own_files_and_a_real_address():
     assert len(own) == len(set(own))
 
 
+def test_the_popular_voices_are_on_the_list():
+    names = [model.name for model in MODELS if model.job == VOICE]
+    popular = {"Jarvis", "Lessac", "Amy", "Ryan", "Alba", "Alan", "Jenny (Dioco)"}
+    assert len(names) == len(set(names)) == 14 and popular < set(names)
+
+
 def test_the_defaults_are_on_the_list(database):
     for job, setting in CHOSEN_BY.items():
         assert database.get(setting) in [model.key for model in MODELS if model.job == job]
@@ -298,9 +312,16 @@ def page(qtbot, small, database, monkeypatch):
 
 def offers(card):
     """What can be clicked, and what it says."""
-    buttons = (card.listen, card.use, card.delete, card.download, card.cancel)
+    buttons = (card.listen, card.use, card.restart, card.delete, card.download, card.cancel)
     said = [card.state.text()] if card.state.isVisible() else []
     return said + [button.text() for button in buttons if button.isVisible()]
+
+
+def shows(bar):
+    """What the bar below the pages says, and what can be clicked there."""
+    if bar.isHidden():
+        return []
+    return [bar.text.text(), *(b.text() for b in (bar.yes, bar.no) if not b.isHidden())]
 
 
 def click(qtbot, button):
@@ -312,7 +333,7 @@ def test_download_use_and_delete(qtbot, page, folder, database, monkeypatch):
     assert offers(turbo) == ["Download (0 MB)"] and offers(small) == ["In use"]
     click(qtbot, turbo.download)
     qtbot.waitUntil(lambda: offers(turbo) == ["Use", "Delete"], timeout=5000)
-    assert page.message.text() == "Large Turbo is ready."
+    assert shows(page.notice) == ["Large Turbo is ready.", "Use it", "Later"]
     click(qtbot, turbo.use)
     assert database.get("whisper.model") == TURBO
     assert offers(turbo) == ["In use"] and offers(small) == ["Use", "Delete"]
@@ -331,12 +352,13 @@ def test_a_running_assistant_keeps_its_models(qtbot, page, folder, database):
     page.refresh()
     engine._running, engine.models = True, {SMALL, HFC}
     click(qtbot, page.cards[TURBO].use)
-    assert page.message.text() == "To use Large Turbo, turn the assistant off and start it again."
-    assert offers(page.cards[TURBO]) == ["In use after a restart"]
+    assert shows(page.notice) == [f"Large Turbo is ready. {RESTART}", "Restart now", "Later"]
+    assert offers(page.cards[TURBO]) == ["In use after a restart", "Restart now"]
     assert offers(page.cards[SMALL]) == ["In use until a restart", "Use"]
     engine.finished.emit()
     assert offers(page.cards[TURBO]) == ["In use"]
     assert offers(page.cards[SMALL]) == ["Use", "Delete"]
+    assert shows(page.notice) == ["Large Turbo is in use now.", "Close"]
 
 
 def test_a_download_can_be_cancelled_in_the_window(qtbot, page, small, folder):
@@ -351,14 +373,20 @@ def test_a_download_can_be_cancelled_in_the_window(qtbot, page, small, folder):
     assert list((folder / TURBO).iterdir()) == []
 
 
-def test_a_failed_download_is_explained_and_goes_on_later(qtbot, page, small):
-    card = page.cards[TURBO]
+@pytest.mark.parametrize("where", ["bar", "card"])
+def test_a_failed_download_is_explained_and_goes_on_later(qtbot, page, small, database, where):
+    card, bar = page.cards[TURBO], page.notice
     small.breaks_after = 300_000
     click(qtbot, card.download)
-    qtbot.waitUntil(lambda: "goes on from there" in page.message.text(), timeout=5000)
-    assert page.message.objectName() == "error"
+    qtbot.waitUntil(lambda: "goes on from there" in bar.text.text(), timeout=5000)
+    assert shows(bar)[1:] == ["Try again", "Close"] and bar.text.objectName() == "error"
+    assert database.get("whisper.model") == SMALL
     small.breaks_after = None
-    click(qtbot, card.download)
+    small.may_answer.clear()
+    click(qtbot, bar.yes if where == "bar" else card.download)
+    assert shows(bar) == ["Downloading Large Turbo", "Cancel"]
+    assert bar.text.objectName() != "error"
+    small.may_answer.set()
     qtbot.waitUntil(lambda: offers(card) == ["Use", "Delete"], timeout=5000)
     assert small.asked[-1][1].startswith("bytes=")
 
@@ -427,6 +455,264 @@ def test_home_offers_a_chosen_model_that_is_gone(page, folder, database):
     (folder / TURBO / f"{TURBO}.onnx").unlink()
     page.window().sidebar.setCurrentRow(0)
     assert page.window().home.download.isVisible()
+
+
+# --- The bar below the pages, and starting again --------------------------------------------
+
+
+@pytest.fixture
+def listening(qtbot, page, assistants):
+    """The page while an assistant listens. `assistants` are all that were started."""
+    engine = page._engine
+    engine.start()
+    qtbot.waitUntil(lambda: engine.mood is Mood.LISTENING)
+    yield page
+    engine.stop(wait_seconds=3)
+
+
+def get_model(qtbot, page, key):
+    click(qtbot, page.cards[key].download)
+    qtbot.waitUntil(lambda: page.cards[key].is_here and not page.cards[key].is_downloading)
+
+
+def wait_for_restart(qtbot, page, assistants, count=2):
+    engine = page._engine
+    qtbot.waitUntil(
+        lambda: len(assistants) == count and engine.mood is Mood.LISTENING, timeout=5000
+    )
+
+
+def test_a_download_can_be_followed_and_cancelled_on_every_page(qtbot, page, small):
+    sidebar, bar, card = page.window().sidebar, page.notice, page.cards[JARVIS]
+    assert shows(bar) == []
+    small.may_answer.clear()
+    click(qtbot, card.download)
+    for row in range(sidebar.count()):
+        sidebar.setCurrentRow(row)
+        assert bar.isVisible() and bar.progress.isVisible()
+        assert shows(bar) == ["Downloading Jarvis", "Cancel"]
+    assert bar.progress.format() == "Waiting…"
+    click(qtbot, bar.no)
+    assert bar.progress.format() == "Cancelling…" and not bar.no.isEnabled()
+    small.may_answer.set()
+    qtbot.waitUntil(lambda: shows(bar) == [], timeout=5000)
+    assert not card.is_here and not card.is_downloading
+
+
+def test_the_bar_follows_the_download_that_is_moving(qtbot, page, small):
+    """They take turns. One that waits, or is cancelled meanwhile, must not get in the way."""
+    bar, turbo, jarvis, seen = page.notice, page.cards[TURBO], page.cards[JARVIS], []
+    jarvis.downloading.connect(lambda: seen.append((jarvis.progress.format(), shows(bar)[0])))
+    for card in (turbo, jarvis):
+        card.downloaded.connect(lambda _: seen.append(("Ended", *shows(bar)[:1])))
+    small.pauses_after = 300_000
+    click(qtbot, turbo.download)
+    qtbot.waitUntil(lambda: bar.progress.format() == "%p%", timeout=5000)
+    click(qtbot, jarvis.download)
+    click(qtbot, jarvis.cancel)
+    qtbot.waitUntil(lambda: not jarvis.is_downloading, timeout=5000)
+    moving = "Downloading Large Turbo"
+    assert seen == [("Waiting…", moving), ("Cancelling…", moving), ("Ended", moving)]
+    seen.clear()
+    click(qtbot, jarvis.download)
+    click(qtbot, bar.no)  # It cancels the one that is shown, and then it is the other one's turn.
+    small.may_go_on.set()
+    qtbot.waitUntil(lambda: shows(bar)[:1] == ["Jarvis is ready."], timeout=5000)
+    assert seen[:2] == [("Waiting…", moving), ("Ended", "Downloading Jarvis")]
+    assert jarvis.is_here and not turbo.is_here
+
+
+def test_the_bar_goes_as_far_as_the_download(qtbot, page):
+    card, bar, seen = page.cards[JARVIS], page.notice, []
+    card.downloading.connect(lambda: seen.append((bar.progress.format(), bar.progress.value())))
+    get_model(qtbot, page, JARVIS)
+    assert seen[0] == ("Waiting…", 0) and seen[-1] == ("%p%", bar.progress.maximum())
+    assert [value for _, value in seen] == sorted(value for _, value in seen)
+    assert not bar.progress.isVisible()
+
+
+def test_a_new_voice_speaks_after_restart_now(qtbot, listening, assistants, database):
+    page, bar, card = listening, listening.notice, listening.cards[JARVIS]
+    get_model(qtbot, page, JARVIS)
+    assert database.get("voice.model") == HFC and len(assistants) == 1
+    assert shows(bar) == [f"Jarvis is ready. {RESTART}", "Restart now", "Later"]
+    said = []
+    page._engine.loading.connect(lambda: said.append(shows(bar)[0]))
+    click(qtbot, bar.yes)
+    wait_for_restart(qtbot, page, assistants)
+    assert database.get("voice.model") == JARVIS and JARVIS in page._engine.models
+    assert said == ["Restarting to use Jarvis…"]
+    assert shows(bar) == ["Jarvis is in use now.", "Close"]
+    assert offers(card) == ["In use", "Listen"]
+    qtbot.waitUntil(lambda: assistants[1].test.speaker.said == ["I'm ready again."])
+
+
+def test_later_changes_nothing_and_does_not_ask_again(qtbot, listening, assistants, database):
+    page, bar, card = listening, listening.notice, listening.cards[JARVIS]
+    get_model(qtbot, page, JARVIS)
+    click(qtbot, bar.no)
+    assert shows(bar) == [] and database.get("voice.model") == HFC
+    click(qtbot, card.use)
+    assert shows(bar)[1:] == ["Restart now", "Later"] and database.get("voice.model") == JARVIS
+    click(qtbot, bar.no)
+    assert offers(card) == ["In use after a restart", "Listen", "Restart now"]
+    page._engine.stop(wait_seconds=3)
+    qtbot.waitUntil(lambda: not page._engine.is_running)
+    assert shows(bar) == [] and offers(card) == ["In use", "Listen"] and len(assistants) == 1
+
+
+def test_the_card_can_restart_it_later(qtbot, listening, assistants):
+    page, card = listening, listening.cards[JARVIS]
+    get_model(qtbot, page, JARVIS)
+    click(qtbot, card.use)
+    click(qtbot, page.notice.no)
+    click(qtbot, card.restart)
+    wait_for_restart(qtbot, page, assistants)
+    assert offers(card) == ["In use", "Listen"]
+
+
+def test_restart_now_waits_for_a_timer(qtbot, listening, assistants, folder):
+    page, bar = listening, listening.notice
+    runner = assistants[0].test.runner
+    runner.is_busy = True
+    download_models(folder, JOE)
+    get_model(qtbot, page, JARVIS)
+    click(qtbot, bar.yes)
+    qtbot.wait(400)
+    assert "as soon as it is free" in shows(bar)[0] and len(assistants) == 1
+    assert not runner.is_closed
+    page.refresh()
+    click(qtbot, page.cards[JOE].use)  # It waits already, so there is nothing to ask.
+    assert "as soon as it is free" in shows(bar)[0]
+    runner.is_busy = False
+    wait_for_restart(qtbot, page, assistants)
+    assert shows(bar) == ["Joe is in use now.", "Close"]
+    qtbot.wait(300)
+    assert len(assistants) == 2
+
+
+def test_turned_off_instead_of_restarted(qtbot, listening, assistants):
+    page = listening
+    assistants[0].test.runner.is_busy = True
+    get_model(qtbot, page, JARVIS)
+    click(qtbot, page.notice.yes)
+    page._engine.stop(wait_seconds=3)
+    qtbot.waitUntil(lambda: shows(page.notice) == ["Jarvis is in use now.", "Close"])
+    assert len(assistants) == 1 and offers(page.cards[JARVIS]) == ["In use", "Listen"]
+
+
+def test_an_assistant_that_is_off_needs_no_restart(qtbot, page, assistants, database):
+    bar = page.notice
+    get_model(qtbot, page, JARVIS)
+    assert shows(bar) == ["Jarvis is ready.", "Use it", "Later"]
+    click(qtbot, bar.yes)
+    assert shows(bar) == ["Jarvis is in use now.", "Close"]
+    assert database.get("voice.model") == JARVIS and assistants == []
+    click(qtbot, page.cards[HFC].use)
+    assert shows(bar) == ["HFC Female is in use now.", "Close"]
+
+
+def test_the_question_changes_when_the_assistant_starts(qtbot, page, assistants):
+    engine, bar = page._engine, page.notice
+    get_model(qtbot, page, JARVIS)
+    engine.start()
+    qtbot.waitUntil(lambda: engine.mood is Mood.LISTENING)
+    assert shows(bar)[1:] == ["Restart now", "Later"]
+    engine.stop(wait_seconds=3)
+    qtbot.waitUntil(lambda: shows(bar) == ["Jarvis is ready.", "Use it", "Later"])
+
+
+def test_a_question_stays_while_another_one_is_downloaded(qtbot, listening, small):
+    page, bar = listening, listening.notice
+    get_model(qtbot, page, JARVIS)
+    small.may_answer.clear()
+    click(qtbot, page.cards[JOE].download)
+    assert shows(bar)[0].startswith("Jarvis is ready.")
+    click(qtbot, bar.no)
+    small.may_answer.set()
+    qtbot.waitUntil(lambda: shows(bar)[:1] == [f"Joe is ready. {RESTART}"], timeout=5000)
+
+
+def test_nothing_is_asked_about_a_voice_that_is_gone(qtbot, listening, folder, monkeypatch):
+    page, bar = listening, listening.notice
+    monkeypatch.setattr("voiceassist.ui.models.confirm", lambda *_: True)
+    get_model(qtbot, page, JARVIS)
+    click(qtbot, page.cards[JARVIS].delete)
+    assert shows(bar) == [] and page.message.text() == "Deleted Jarvis."
+    get_model(qtbot, page, JARVIS)
+    (folder / "piper" / f"{JARVIS}.onnx").unlink()  # by hand
+    click(qtbot, bar.yes)
+    assert shows(bar) == ["Jarvis is not downloaded yet.", "Close"]
+
+
+def test_a_restart_that_fails_is_explained(qtbot, listening, monkeypatch):
+    page = listening
+    get_model(qtbot, page, JARVIS)
+
+    def broken(*_, **__):
+        raise ModelError("The voice can't be read")
+
+    monkeypatch.setattr("voiceassist.runtime.build_assistant", broken)
+    click(qtbot, page.notice.yes)
+    qtbot.waitUntil(lambda: not page._engine.is_running, timeout=5000)
+    assert shows(page.notice) == [
+        "The assistant could not restart. The voice can't be read",
+        "Close",
+    ]
+
+
+def test_broken_commands_keep_the_running_assistant(qtbot, listening, assistants, data):
+    page, bar, commands = listening, listening.notice, data / "commands.json"
+    get_model(qtbot, page, JARVIS)
+    good = commands.read_text()
+    commands.write_text("{oops")
+    click(qtbot, bar.yes)
+    assert "can't restart" in shows(bar)[0] and shows(bar)[1:] == ["Try again", "Close"]
+    qtbot.wait(300)
+    assert page._engine.is_running and len(assistants) == 1
+    commands.write_text(good)
+    click(qtbot, bar.yes)
+    wait_for_restart(qtbot, page, assistants)
+
+
+def test_an_ai_model_that_comes_late_needs_a_restart(qtbot, page, assistants, database):
+    """It was switched on before it was here, so the assistant started without it."""
+    database.set("language.enabled", True)
+    engine, card = page._engine, page.cards["Qwen3.5-2B"]
+    engine.start()
+    qtbot.waitUntil(lambda: engine.mood is Mood.LISTENING)
+    assert offers(card) == ["Needed", "Download (0 MB)"]
+    get_model(qtbot, page, "Qwen3.5-2B")
+    assert shows(page.notice) == [f"Qwen3.5 2B is ready. {RESTART}", "Restart now", "Later"]
+    click(qtbot, page.notice.yes)
+    wait_for_restart(qtbot, page, assistants)
+    assert offers(card) == ["In use"]
+    engine.stop(wait_seconds=3)
+
+
+@pytest.mark.parametrize("is_in_front", [True, False])
+def test_a_hidden_window_tells_it_next_to_the_clock(qtbot, page, small, monkeypatch, is_in_front):
+    window, told = page.window(), []
+    front = window if is_in_front else None
+    monkeypatch.setattr("voiceassist.ui.app.QApplication.activeWindow", lambda: front)
+    monkeypatch.setattr(window.tray, "showMessage", lambda *words: told.append(words))
+    get_model(qtbot, page, JARVIS)
+    small.breaks_after = 300_000
+    click(qtbot, page.cards[TURBO].download)
+    qtbot.waitUntil(lambda: "goes on from there" in page.notice.text.text(), timeout=5000)
+    titles = [title for title, _ in told]
+    assert titles == ([] if is_in_front else ["Download finished", "Download failed"])
+    assert is_in_front or told[0][1] == "Jarvis is ready."
+
+
+def test_what_needs_no_answer_goes_away_by_itself(qtbot, page, monkeypatch):
+    monkeypatch.setattr("voiceassist.ui.notice._KEEP_MS", 50)
+    page.notice.tell("Jarvis is in use now.")
+    page.notice.ask("Jarvis is ready.", "Use it", lambda: None)  # The old time must not hide it.
+    qtbot.wait(120)
+    assert shows(page.notice)[0] == "Jarvis is ready."
+    page.notice.tell("Jarvis is in use now.")
+    qtbot.waitUntil(lambda: shows(page.notice) == [])
 
 
 # --- The terminal ---------------------------------------------------------------------------

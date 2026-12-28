@@ -94,7 +94,11 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._build_side())
-        layout.addWidget(self.stack, stretch=1)
+        content = QVBoxLayout()
+        content.setSpacing(0)
+        content.addWidget(self.stack, stretch=1)
+        content.addWidget(self.models.notice)  # below the pages, so that nothing on them moves
+        layout.addLayout(content, stretch=1)
         self.setCentralWidget(central)
 
         self.circle = FloatingCircle(lambda: self.engine.level)
@@ -117,6 +121,7 @@ class MainWindow(QMainWindow):
             source.turned_off.connect(self.home.stop_listening)
             source.quit_requested.connect(self.quit)
         self.tray.opened.connect(self.restore)
+        self.models.news.connect(self._tell_outside)
         self.tray.show()
         self.stays_when_closed = False  # also if the settings say nothing about it
         self._is_quitting = False
@@ -165,6 +170,11 @@ class MainWindow(QMainWindow):
             self._update_live_words()
         elif event is State.STOPPED:
             self._clear_screen()
+
+    def _tell_outside(self, title: str, text: str) -> None:
+        """Next to the clock, unless a window of this app is in front and shows it anyway."""
+        if QApplication.activeWindow() is None:
+            self.tray.showMessage(title, text)
 
     def _clear_screen(self) -> None:
         for shown in (self.numbers, self.board, self.countdown, self.noise, self.captions):

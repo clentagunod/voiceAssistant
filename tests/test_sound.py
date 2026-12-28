@@ -186,6 +186,23 @@ def test_it_can_be_hushed_and_speaks_again(speaker, streams):
     assert streams[1].cut_off == 0
 
 
+@pytest.mark.parametrize(("own", "speed", "scale"), [(1, 1.0, 1), (1.15, 1.0, 1.15), (1.2, 2, 0.6)])
+def test_a_voice_keeps_the_pace_it_was_made_for(monkeypatch, own, speed, scale):
+    """Jarvis is made for a slower one. The speed in Settings counts from there."""
+    asked = []
+
+    def synthesize(_text, config):
+        asked.append(config.length_scale)
+        return []
+
+    voice = SimpleNamespace(config=SimpleNamespace(length_scale=own), synthesize=synthesize)
+    monkeypatch.setattr(
+        "voiceassist.audio.speaker.PiperVoice", SimpleNamespace(load=lambda _: voice)
+    )
+    Speaker(None).synthesize("Hello.", speed, 1.0)
+    assert asked == [pytest.approx(scale)]
+
+
 def test_beeps_differ_and_begin_and_end_softly():
     sounds = {beep: sound_of(beep, RATE) for beep in Beep}
     for sound in sounds.values():

@@ -28,7 +28,8 @@ class Speaker:
         self._is_hushed = threading.Event()
 
     def synthesize(self, text: str, speed: float, volume: float) -> tuple[np.ndarray, int]:
-        config = SynthesisConfig(length_scale=1 / speed, volume=volume)
+        pace = self._voice.config.length_scale  # what this voice was made for; more is slower
+        config = SynthesisConfig(length_scale=pace / speed, volume=volume)
         chunks = list(self._voice.synthesize(text, config))
         if not chunks:
             return np.zeros(0, dtype=np.float32), 22_050

@@ -58,6 +58,7 @@ QToolTip {{ background: {INK}; color: white; border: none; padding: 6px 8px; }}
 
 #card {{ background: {CARD}; border: 1px solid {LINE}; border-radius: 6px; }}
 #cardTitle {{ font-weight: 600; }}
+#notice {{ background: {ACCENT_SOFT}; border-top: 1px solid {LINE}; }}
 
 #board {{ background: {NAVY}; border: 2px solid {CIRCLE_RIM}; }}
 #boardTitle {{ color: {ON_NAVY}; }}

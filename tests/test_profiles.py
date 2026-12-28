@@ -475,6 +475,33 @@ def test_the_window_starts_again_too(main, database, assistants, qtbot):
     assert len(assistants) == 2
 
 
+def test_a_new_start_that_is_wanted_while_it_loads_is_not_lost(
+    main, assistants, qtbot, monkeypatch
+):
+    """It has read the old settings by then."""
+    build, may_finish = runtime.build_assistant, threading.Event()
+
+    def slowly(*arguments, **options):
+        may_finish.wait(5)
+        return build(*arguments, **options)
+
+    monkeypatch.setattr(runtime, "build_assistant", slowly)
+    engine = main.engine
+    engine.start()
+    engine.restart()
+    may_finish.set()
+    qtbot.waitUntil(lambda: len(assistants) == 2 and engine.mood is Mood.LISTENING, timeout=5000)
+    qtbot.wait(300)
+    assert len(assistants) == 2  # once, and not again and again
+    engine.stop(wait_seconds=3)
+    qtbot.waitUntil(lambda: not engine.is_running)
+    engine.start()  # What was wanted before is no reason to start twice now.
+    qtbot.waitUntil(lambda: len(assistants) == 3 and engine.mood is Mood.LISTENING, timeout=5000)
+    qtbot.wait(300)
+    engine.stop(wait_seconds=3)
+    assert len(assistants) == 3
+
+
 # --- The terminal ---------------------------------------------------------------------------
 
 

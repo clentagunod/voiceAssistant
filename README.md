@@ -311,6 +311,12 @@ In a test with 113 such commands that it had never seen, it found the right acti
 
 The **Models** page shows every model, how much space it takes and which one is in use. *Download*
 adds one, *Use* switches to it, and *Delete* frees its space again. The one in use can't be deleted.
+
+A bar at the bottom of the window shows how far a download is, on every page. If you are in another
+program when it ends, a message next to the clock tells you. A running assistant has to restart to use
+a new model: press *Restart now* in that bar or on the Models page. It takes a few seconds, and the
+window stays open. A timer, a dictation, a recording or a list for your class is finished first.
+
 Only models that were tested with this app are listed. The results on a laptop with an RTX 2050:
 
 | Understanding speech | Size | Commands it got right | Hardware | Software |
@@ -330,8 +336,10 @@ only one that understands Filipino.
 | **Qwen3.5 2B** (from the start) | 1.3 GB | 46 of 60, and 3 wrong | 1.5 GB |
 | Qwen3.5 4B | 2.7 GB | 49 of 60, and 3 wrong | 3.5 GB, too much for a card with 4 GB |
 
-- **Voices**: seven for the replies, women and men, American and British. *Listen* plays one. Your
-  own Piper voices also appear there if you put both of their files into `data/models/piper`.
+- **Voices**: fourteen for the replies, women and men, American, British, Scottish and Irish. *Listen*
+  plays one that is downloaded. *Jarvis* sounds like the computer in the Iron Man films, but is only
+  for yourself (see [Licences](#licences)). Your own Piper voices also appear there if you put both of
+  their files into `data/models/piper`.
 - **Filipino**: choose Large Turbo, and set *What I speak* in Settings to *Filipino* or *English and
   Filipino*. Dictation, lesson notes and captions are then written in Filipino, and you can add your
   own Filipino phrases on the Commands page. In tests with recordings of real people, about 1 word in
@@ -546,7 +554,16 @@ commercial use. Check both before selling or distributing this app.
 
 The other downloads: Whisper and llama.cpp are MIT, MiniLM, WeSpeaker and Qwen3.5 are Apache-2.0,
 and NVIDIA's cuBLAS library is proprietary. Of the other voices, Kristin, LJ Speech, Cori and John are
-in the public domain, Joe is CC0, and Northern English Male is CC BY-SA 4.0.
+in the public domain, Joe is CC0, Northern English Male is CC BY-SA 4.0, and Alba is CC BY 4.0. Jenny is
+free for everyone who calls her "Jenny (Dioco)". Ryan (CC BY-NC-SA 4.0) and Alan (all rights reserved by
+Mycroft AI) are not for commercial use, the recordings behind Lessac are licensed only for research, and
+for Amy no licence is stated.
+
+**Jarvis is only for yourself, so don't pass it on with this app.** Fans made this voice.
+[Its page](https://huggingface.co/jgkawell/jarvis) says MIT, but the recordings are said to come from a
+mobile game, so it is unclear who may allow this. Piper
+[left it out of its own collection](https://huggingface.co/rhasspy/piper-voices/discussions/11) for this
+reason.
 
 `core/reference_voices.npy` was calculated from recordings of the
 [LibriSpeech corpus](https://www.openslr.org/12) by Vassil Panayotov, Guoguo Chen, Daniel Povey and
