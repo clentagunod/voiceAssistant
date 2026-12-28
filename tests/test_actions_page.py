@@ -77,7 +77,7 @@ def test_groups_and_ticked_ones(page, database):
 
 def test_a_tick_is_saved_and_used_at_once(page, window, database, monkeypatch):
     used = []
-    monkeypatch.setattr(window.engine, "reload", used.append)
+    monkeypatch.setattr(window.engine, "reload", lambda commands, _: used.append(commands))
     index = page.found.index(shown(page).index("office.run Bold"), 0)
     assert index.data(CHECK) is Qt.CheckState.Unchecked
     assert index.flags() & Qt.ItemFlag.ItemIsUserCheckable
@@ -104,6 +104,13 @@ def test_it_says_when_each_one_works(page, database, mode, recognition, ready, o
     assert works(page, "presentation.next") == ready
     assert works(page, "office.run Bold") == other
     assert works(page, "office.run DeletePage") == risky
+
+
+def test_it_says_how_private_things_can_be_used(page, database):
+    assert works(page, "computer.run key enter") == "With Voice Recognition"
+    database.set("window.talk_bar", True)
+    page.refresh()
+    assert works(page, "computer.run key enter") == "Only typed"
 
 
 def test_apps_have_a_page_of_their_own(page, menu):

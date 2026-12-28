@@ -72,6 +72,21 @@
       ],
       "action": "assistant.stop",
       "reply": "Okay, I'll stop listening."
+    },
+    {
+      "phrases": [
+        "search google for {text}",
+        "search for {text}",
+        "google {text}",
+        "look up {text}",
+        "search the web for {text}",
+        "search the internet for {text}",
+        "google search {text}",
+        "search for {text} on google",
+        "look for {text} on google"
+      ],
+      "action": "computer.run",
+      "target": "search https://www.google.com/search?q={text}"
     }
   ]
 }

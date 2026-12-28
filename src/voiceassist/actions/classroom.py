@@ -1,22 +1,27 @@
-"""Helpers for the class: who is next, groups, and a scoreboard."""
+"""Helpers for the class: who is next, groups, a scoreboard, and how loud it is."""
 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from secrets import SystemRandom
 
-from voiceassist.actions.display import Board, Show
+from voiceassist.actions.display import Board, NoiseMeter, Show
 from voiceassist.actions.errors import ActionError, NeedsYes
+from voiceassist.actions.timetable import Timetable
 from voiceassist.core.numbers import Value
+from voiceassist.core.settings import SettingError
 from voiceassist.core.text import SMALL_NUMBERS, by_name, words
 from voiceassist.storage.database import Database
 from voiceassist.storage.shelf import Entry, Shelf
 
 CLASSES, TEAMS = "class", "team"  # the shelves in the database
-CURRENT_CLASS = "class.current"  # the setting that remembers which class is used
+# The settings that remember which class was chosen by hand, and when.
+CURRENT_CLASS, CHOSEN_AT = "class.current", "class.chosen_at"
 _NO_CLASS = "There is no class list yet. Add one on the Organizer page."
 _NAME_SECONDS = 10
 _SCORE_SECONDS = 8
+_LINES = 15  # of names below each other
 _LONG_NAME = 5  # letters; shorter names of teams, such as A and B, must be exact
 _AROUND_A_TEAM = {"team", "teams", "group", "the"}
 _TEAM_A = re.compile(r"\bteam ?mates?\b", re.IGNORECASE)  # how "team A" is often written down
@@ -36,6 +41,38 @@ class Team:
     points: int = 0
 
 
+class Classes:
+    """The class lists, and the one that is meant when nobody says which."""
+
+    def __init__(self, database: Database, clock: Callable[[], datetime] = datetime.now) -> None:
+        self._database = database
+        self._clock = clock
+        self._timetable = Timetable(database, clock)
+        self.shelf = Shelf(database, CLASSES, ClassList)
+
+    def current(self) -> Entry[ClassList]:
+        """The one from the timetable, unless another one was chosen since that lesson began."""
+        classes = [entry for entry in self.shelf.all() if entry.value.students]
+        if not classes:
+            raise ActionError(_NO_CLASS)
+        if meant := self._timetable.meant():
+            name, since = meant
+            found = next((entry for entry in classes if entry.value.name == name), None)
+            if found and since.isoformat() > self._database.get(CHOSEN_AT):
+                return found
+        chosen = self._database.get(CURRENT_CLASS)
+        return next((entry for entry in classes if entry.number == chosen), classes[0])
+
+    def named(self, name: str) -> ClassList:
+        """Its records may still be there when the list is gone."""
+        found = (entry.value for entry in self.shelf.all() if entry.value.name == name)
+        return next(found, ClassList(name, []))
+
+    def use(self, number: int) -> None:
+        self._database.set(CURRENT_CLASS, number)
+        self._database.set(CHOSEN_AT, self._clock().isoformat())
+
+
 class Classroom:
     def __init__(
         self,
@@ -43,10 +80,9 @@ class Classroom:
         show: Show,
         shuffle: Callable[[list[str]], None] = _RANDOM.shuffle,
     ) -> None:
-        self._database = database
         self._show = show
         self._shuffle = shuffle
-        self._classes = Shelf(database, CLASSES, ClassList)
+        self._classes = Classes(database)
 
     def do(self, what: str, said: Value | None) -> str:
         match what:
@@ -55,17 +91,25 @@ class Classroom:
             case "groups":
                 return self._make_groups(int(said or 0))
             case "size":
-                students = len(self._current().value.students)
+                students = len(self._classes.current().value.students)
                 return self._make_groups(max(1, round(students / max(1, int(said or 1)))))
             case "again":
-                entry = self._current()
-                self._classes.put(entry.number, replace(entry.value, had_turn=[]))
+                entry = self._classes.current()
+                self._classes.shelf.put(entry.number, replace(entry.value, had_turn=[]))
                 return "Everyone can be picked again."
+            case "list":
+                group = self._classes.current().value
+                rows = tuple((str(i), name) for i, name in enumerate(group.students, start=1))
+                self._show(Board(group.name, rows, columns=_list_columns(len(rows))))
+                return ""
+            case "hide":
+                self._show(Board())
+                return ""
         return self._pick()
 
     def _pick(self) -> str:
         """Nobody comes twice before everyone had a turn."""
-        entry = self._current()
+        entry = self._classes.current()
         group = entry.value
         turns = [name for name in group.had_turn if name in group.students]
         waiting = [name for name in group.students if name not in turns]
@@ -76,12 +120,12 @@ class Classroom:
         self._shuffle(waiting)
         name = waiting[0]
         turns.append(name)
-        self._classes.put(entry.number, replace(group, had_turn=turns))
+        self._classes.shelf.put(entry.number, replace(group, had_turn=turns))
         self._show(Board(rows=((name, ""),), seconds=_NAME_SECONDS))
         return f"{name}. That was everyone." if len(turns) == len(group.students) else f"{name}."
 
     def _make_groups(self, count: int) -> str:
-        students = list(self._current().value.students)
+        students = list(self._classes.current().value.students)
         if not 1 <= count <= len(students):
             raise ActionError(f"I can't make {count} groups of {len(students)} students.")
         self._shuffle(students)
@@ -92,18 +136,11 @@ class Classroom:
         return f"{count} groups of {' or '.join(map(str, sizes))}."
 
     def _use(self, said: str) -> str:
-        found = by_name(said, self._classes.all(), lambda entry: entry.value.name)
+        found = by_name(said, self._classes.shelf.all(), lambda entry: entry.value.name)
         if found is None:
             raise ActionError(f"There is no class called “{said}”.")
-        self._database.set(CURRENT_CLASS, found.number)
+        self._classes.use(found.number)
         return f"This is {found.value.name} now, with {len(found.value.students)} students."
-
-    def _current(self) -> Entry[ClassList]:
-        classes = [entry for entry in self._classes.all() if entry.value.students]
-        if not classes:
-            raise ActionError(_NO_CLASS)
-        chosen = self._database.get(CURRENT_CLASS)
-        return next((entry for entry in classes if entry.number == chosen), classes[0])
 
 
 class Scoreboard:
@@ -160,6 +197,28 @@ class Scoreboard:
         rows = tuple((team.name, str(team.points)) for team in teams)
         self._show(Board("Score", rows, 0 if self._stays else _SCORE_SECONDS))
         return f"{', '.join(f'{name} {points}' for name, points in rows)}."
+
+
+def noise_meter(database: Database, show: Show) -> Callable[[str, Value | None], str]:
+    """What can be said about it. The window does the rest; see ui/projector.py."""
+
+    def do(what: str, said: Value | None) -> str:
+        if what == "limit":
+            limit = int(said or 0)
+            try:
+                database.set("noise.limit", limit)
+            except SettingError:
+                raise ActionError("The noise limit must be from 10 to 100 percent.") from None
+            return f"More than {limit} percent is too loud now."
+        show(NoiseMeter(what == "show"))
+        return ""
+
+    return do
+
+
+def _list_columns(students: int) -> int:
+    """So that everyone fits on the screen in letters that can be read from the back."""
+    return 1 + (students > _LINES) + (students > 2 * _LINES)
 
 
 def _key(name: str) -> str:

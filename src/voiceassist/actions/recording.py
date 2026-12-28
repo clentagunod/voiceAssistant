@@ -54,7 +54,7 @@ class ScreenRecorder:
         return {"start": self.start, "stop": self.stop, "about": self.about}[what]()
 
     def start(self) -> str:
-        if self._is_on:
+        if self.is_on:
             raise ActionError("I'm already recording.")
         if not shutil.which(_PROGRAM):
             raise ActionError(f"Recording needs the program {_PROGRAM}.")
@@ -74,7 +74,7 @@ class ScreenRecorder:
         return f"Recording starts in {_COUNTDOWN} seconds."
 
     def stop(self) -> str:
-        if not self._is_on:
+        if not self.is_on:
             raise ActionError("I'm not recording.")
         self._must_end.set()
         self._thread.join(2 * _ENDING_SECONDS)
@@ -86,7 +86,7 @@ class ScreenRecorder:
         return f"Saved {say_duration(self._saved_seconds)} in your Videos folder."
 
     def about(self) -> str:
-        if not self._is_on:
+        if not self.is_on:
             return "No, I'm not recording."
         seconds = round(time.monotonic() - self._begun) if self._begun else 0
         return f"Yes, I've been recording for {say_duration(max(1, seconds))}."
@@ -98,14 +98,14 @@ class ScreenRecorder:
 
     def close(self) -> None:
         """Save the video before the assistant goes away."""
-        if self._is_on:
+        if self.is_on:
             try:
                 self._notify(f"The recording ended too. {self.stop()}")
             except ActionError as error:
                 self._notify(str(error))
 
     @property
-    def _is_on(self) -> bool:
+    def is_on(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
     def _record(self, path: Path, most: int) -> None:

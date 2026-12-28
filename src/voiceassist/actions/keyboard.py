@@ -183,7 +183,7 @@ class Dictation(Mode):
         "Typing what you say. “New line” and “new paragraph” work too, “scratch that” takes the "
         "last part back, and “stop dictation” ends it."
     )
-    way_to_listen = "plain"
+    way_to_listen = "written"
 
     def __init__(self, typist: Typist) -> None:
         self._typist = typist

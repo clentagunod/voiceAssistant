@@ -21,11 +21,13 @@ from voiceassist.core.commands import Command
 from voiceassist.core.language import Choice
 from voiceassist.core.numbers import QUESTIONS, TEXT, example, slot_of
 from voiceassist.core.text import normalize, words
+from voiceassist.profiles import Profiles
 from voiceassist.storage.database import Database
 from voiceassist.storage.shelf import Shelf
 
 APPS = "Apps"
 MY_ROUTINES = "My routines"
+MY_PROFILES = "My profiles"
 OFFICE = "LibreOffice"
 _MODE = "mode "  # how the targets begin that are about dictation and the like
 _OPEN = "open "
@@ -56,6 +58,7 @@ class Item:
     asks_first: bool = False
     needs_trust: bool = False  # only for saved voices, or whoever sits at the keyboard
     is_private: bool = False  # what was said is never saved
+    tells: bool = False  # A beep can't replace the reply.
     ask: str = ""  # if a number or text is missing
     about: str = ""  # what an app says about itself, or the steps of a routine
 
@@ -104,6 +107,7 @@ class Library:
         apps = list(_apps(self._database))
         self.items = [
             *_routines(self._database),
+            *_profiles(self._database),
             *_built_in(),
             *_computer(),
             *apps,
@@ -156,6 +160,11 @@ class Library:
     def is_private(self, command: Command) -> bool:
         item = self.find(command.action, command.target)
         return item is not None and item.is_private
+
+    def tells(self, command: Command) -> bool:
+        """Whether the reply is worth hearing, and not only a sign that it worked."""
+        item = self.find(command.action, command.target)
+        return ACTIONS[command.action].tells or (item is not None and item.tells)
 
     def describe(self, command: Command) -> str:
         """What one of the user's own commands does, in words."""
@@ -456,6 +465,21 @@ def _routines(database: Database) -> Iterator[Item]:
         )
 
 
+def _profiles(database: Database) -> Iterator[Item]:
+    for entry in Profiles(database).all():
+        name = entry.value.name
+        yield Item(
+            MY_PROFILES,
+            f"Use the profile “{name}”",
+            "computer.run",
+            f"profile {entry.number}",
+            (f"use the {name} profile", f"use the profile {name}", f"change to the {name} profile"),
+            (f"{name} profile", f"switch to the {name} profile", f"use the {name} settings"),
+            needs_trust=True,  # It can change who may give commands.
+            tells=True,
+        )
+
+
 @cache
 def _computer() -> tuple[Item, ...]:
     return tuple(
@@ -484,6 +508,7 @@ def _listed(command: Listed, group: str, action: str) -> Item:
         asks_first=command.asks_first,
         needs_trust=command.needs_trust,
         is_private=command.is_private,
+        tells=command.tells,
         ask=command.question,
     )
 

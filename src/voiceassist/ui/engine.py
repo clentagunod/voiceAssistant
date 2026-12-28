@@ -12,9 +12,14 @@ from voiceassist.core.assistant import Assistant, Problem, State
 from voiceassist.core.commands import Command, CommandError
 from voiceassist.core.numbers import Value
 from voiceassist.core.settings import SettingError
-from voiceassist.models import ModelError, download_models
+from voiceassist.models import DownloadCancelled, ModelError, download_models
 from voiceassist.paths import models_dir
-from voiceassist.runtime import MicrophoneError, build_assistant, listen, open_microphone
+from voiceassist.runtime import (
+    MicrophoneError,
+    keep_listening,
+    open_microphone,
+    parts_in_use,
+)
 from voiceassist.storage.database import Database
 from voiceassist.ui.orb import Mood
 
@@ -50,8 +55,10 @@ class Engine(QObject):
         self._running = False
         self._live_words = False
         self._start_asleep = False
+        self.models: set[str] = set()  # what a running assistant has loaded
         self.mood = Mood.OFF
         # Both circles follow mood_changed, so they can never show different states.
+        self.loading.connect(self._on_loading)
         self.event.connect(self._follow)
         self.failed.connect(self._on_failed)
         self.finished.connect(self._on_finished)
@@ -89,7 +96,6 @@ class Engine(QObject):
             self._thread.join()  # Already past its last signal, so this returns at once.
         self._running = True
         self._cancelled.clear()
-        self._set_mood(Mood.WORKING)
         self.loading.emit()
         self._thread = threading.Thread(target=self._work, name="assistant", daemon=True)
         self._thread.start()
@@ -143,10 +149,19 @@ class Engine(QObject):
             runner = ActionRunner(self._database, may_open=may_open, show=self.event.emit)
             threading.Thread(target=work, args=(runner,), name="clicked", daemon=True).start()
 
-    def reload(self, commands: list[Command]) -> None:
-        """Use these commands and the changed settings right away."""
+    def reload(self, commands: list[Command], starts_again: bool = False) -> None:
+        """Use these commands and the changed settings right away.
+
+        Some settings only count from the start. With `starts_again`, that is as soon as nothing is
+        running that would end by it, such as a timer.
+        """
         if self._assistant:
-            self._assistant.request_reload(commands)
+            self._assistant.request_reload(commands, starts_again)
+
+    @Slot()
+    def _on_loading(self) -> None:
+        self.models = parts_in_use(self._database)
+        self._set_mood(Mood.WORKING)
 
     @Slot(object)
     def _follow(self, event: object) -> None:
@@ -165,21 +180,31 @@ class Engine(QObject):
     @Slot()
     def _on_finished(self) -> None:
         self._running = False
+        self.models = set()
 
     def _set_mood(self, mood: Mood) -> None:
         if mood is not self.mood:
             self.mood = mood
             self.mood_changed.emit(mood)
 
+    def _begin(self, assistant: Assistant) -> bool:
+        assistant.live_words = self._live_words
+        self._assistant = assistant
+        return not self._cancelled.is_set()
+
+    def _before_again(self) -> None:
+        self._assistant = None
+        self.loading.emit()
+
     def _work(self) -> None:
         try:
-            with build_assistant(
-                self._database, self.event.emit, asleep=self._start_asleep
-            ) as assistant:
-                assistant.live_words = self._live_words
-                self._assistant = assistant
-                if not self._cancelled.is_set():
-                    listen(assistant, self._database)
+            keep_listening(
+                self._database,
+                self.event.emit,
+                self._begin,
+                self._before_again,
+                asleep=self._start_asleep,
+            )
         except _EXPECTED as error:
             self.failed.emit(str(error))
         except Exception as error:
@@ -193,19 +218,30 @@ class Engine(QObject):
 
 class Downloader(QObject):
     progress = Signal(str, int, int)
-    done = Signal(str)  # empty when successful, otherwise the problem
+    done = Signal(str)  # empty when successful or cancelled, otherwise the problem
 
-    def start(self, extra: str = "") -> None:
-        threading.Thread(target=self._work, args=(extra,), name="download", daemon=True).start()
+    def __init__(self) -> None:
+        super().__init__()
+        self._cancelled = threading.Event()
 
-    def _work(self, extra: str) -> None:
+    def start(self, *parts: str) -> None:
+        self._cancelled.clear()
+        threading.Thread(target=self._work, args=parts, name="download", daemon=True).start()
+
+    def cancel(self) -> None:
+        self._cancelled.set()
+
+    def _work(self, *parts: str) -> None:
         try:
             # Sizes are sent in KB because Qt's int is 32-bit.
             download_models(
                 models_dir(),
-                lambda name, d, t: self.progress.emit(name, d // 1024, t // 1024),
-                extra,
+                *parts,
+                progress=lambda name, d, t: self.progress.emit(name, d // 1024, t // 1024),
+                is_cancelled=self._cancelled.is_set,
             )
+        except DownloadCancelled:
+            self.done.emit("")
         except ModelError as error:
             self.done.emit(str(error))
         else:

@@ -54,6 +54,11 @@ class Reminders:
     def is_ringing(self) -> bool:
         return self._ringing is not None
 
+    @property
+    def can_repeat(self) -> bool:
+        """Whether there was a reminder since the start."""
+        return self._last is not None
+
     def do(self, what: str, said: Value | None) -> str:
         match what:
             case "add" | "alarm":

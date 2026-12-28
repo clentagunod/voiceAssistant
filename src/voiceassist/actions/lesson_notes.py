@@ -4,13 +4,20 @@ Only saved voices are written down, so that no student is recorded without knowi
 stays on this computer. It is complete after every sentence, so nothing is lost if the power goes.
 """
 
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from voiceassist.actions.document import HEADING, TEXT, TITLE, write_document
+from voiceassist.actions.document import (
+    HEADING,
+    TEXT,
+    TITLE,
+    new_file,
+    newest_file,
+    write_document,
+)
+from voiceassist.actions.errand import Errand
 from voiceassist.actions.errors import ActionError
 from voiceassist.actions.files import desktop_open
 from voiceassist.actions.machine import known_folder
@@ -64,13 +71,12 @@ class LessonNotes(Mode):
         self._paragraphs: list[_Paragraph] = []
         self._path: Path | None = None
         self._summary: list[str] = []
-        self._thread: threading.Thread | None = None
-        self._news = ""
+        self.errand = Errand()
 
     def begin(self) -> "LessonNotes":
         if not self._knows_voices():
             raise ActionError(_ONLY_SAVED_VOICES)
-        if self.is_busy:
+        if self.errand.is_busy:
             raise ActionError("I'm still writing the summary of the last lesson.")
         self._paragraphs, self._summary, self._path = [], [], None
         return self
@@ -107,45 +113,28 @@ class LessonNotes(Mode):
                 self._path.unlink(missing_ok=True)
             return "You didn't say anything, so there are no notes."
         if count >= _WORTH_A_SUMMARY:
-            self._thread = threading.Thread(target=self._sum_up, name="summary", daemon=True)
-            self._thread.start()
+            self.errand.start(self._sum_up)
         return f"I wrote down {count:,} words. Say “open my lesson notes” to see them."
 
-    @property
-    def is_busy(self) -> bool:
-        return self._thread is not None
-
-    def news(self) -> str:
-        """What became of the summary. Empty until then, and after it was asked for."""
-        if self._thread is None or self._thread.is_alive():
-            return ""
-        self._thread = None
-        return self._news
-
     def open_last(self) -> str:
-        folder = _folder()
-        newest = max(folder.glob("*.odt"), key=lambda path: path.stat().st_mtime, default=None)
+        newest = newest_file(_folder())
         if newest is None:
             raise ActionError("There are no lesson notes yet. Say “take notes” in a lesson.")
         desktop_open(str(newest))
         return ""
 
-    def _sum_up(self) -> None:
-        """Works on its own thread, because a long lesson takes a minute without a graphics card."""
+    def _sum_up(self) -> str:
+        """Works in the background, because a long lesson takes a minute without a graphics card."""
         said = " ".join(paragraph.text for paragraph in self._paragraphs)
         lines = []
         for start in range(0, len(said), _LONGEST_PART):
             part = said[start : start + _LONGEST_PART]
             lines += self._think(_TASK, part, _SUMMARY_TOKENS).splitlines()
         if not lines:
-            self._news = "Your lesson notes have no summary, because the AI model isn't on."
-            return
+            return "Your lesson notes have no summary, because the AI model isn't on."
         self._summary = lines
-        try:
-            self._save()
-            self._news = "The summary of your lesson is ready."
-        except ActionError as error:
-            self._news = str(error)
+        self._save()
+        return "The summary of your lesson is ready."
 
     def _count(self) -> int:
         return sum(len(paragraph.text.split()) for paragraph in self._paragraphs)
@@ -165,7 +154,7 @@ class LessonNotes(Mode):
         parts += [(TEXT, f"{say_time(p.began)}  {p.text}") for p in self._paragraphs]
         try:
             if self._path is None:
-                self._path = _new_file(_folder(), f"Lesson {began:%Y-%m-%d %H-%M}")
+                self._path = new_file(_folder(), f"Lesson {began:%Y-%m-%d %H-%M}")
             write_document(self._path, parts)
         except OSError:
             raise ActionError("I couldn't save the lesson notes. Is the disk full?") from None
@@ -175,9 +164,3 @@ def _folder() -> Path:
     folder = known_folder("DOCUMENTS") / _FOLDER
     folder.mkdir(exist_ok=True)
     return folder
-
-
-def _new_file(folder: Path, name: str) -> Path:
-    """Never one that exists already."""
-    names = (name, *(f"{name} ({number})" for number in range(2, 1000)))
-    return next(path for n in names if not (path := folder / f"{n}.odt").exists())

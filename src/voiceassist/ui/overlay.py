@@ -1,5 +1,6 @@
 """What is drawn over all other windows: numbers on what can be clicked, and the large board."""
 
+import math
 from collections.abc import Iterator
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer
@@ -8,12 +9,12 @@ from PySide6.QtWidgets import QGridLayout, QLabel, QWidget
 
 from voiceassist.actions.display import Board, Marks
 from voiceassist.ui import theme
+from voiceassist.ui.projector import ClassWindow, ScreenChoice
 from voiceassist.ui.widgets import cover_everything, label
 
 _FORGOTTEN_MS = 60_000  # Numbers that nobody uses must not stay in the way.
 _NUMBER_SIZE, _GRID_NUMBER_SIZE = 13, 16  # pixels
 _PADDING = 4
-_STAY_ON_TOP_MS = 1000
 _TEXT_SIZES = (120, 96, 72, 56, 44, 34, 28, 22, 18)  # The largest one that fits is used.
 _TITLE_SIZE = 26
 _BOARD_SHARE = 0.8  # of the screen
@@ -82,31 +83,20 @@ class Numbers(QWidget):
         return next((place for place in inside if not taken.intersects(place)), inside[0])
 
 
-class BoardWindow(QWidget):
-    """Large words for the whole class, such as the score. A click closes it."""
+class BoardWindow(ClassWindow):
+    """Large words, such as the score."""
 
-    def __init__(self) -> None:
-        super().__init__()
-        cover_everything(self)
-        self.setObjectName("board")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.setToolTip("Click to close")
+    def __init__(self, place: ScreenChoice = QGuiApplication.primaryScreen) -> None:
+        super().__init__(place)
         self._rows = QGridLayout(self)
         self._rows.setContentsMargins(*[_BOARD_MARGIN] * 4)
-        self._rows.setHorizontalSpacing(_BOARD_MARGIN)
-        self._over = QTimer(self)
-        self._over.setSingleShot(True)
-        self._over.timeout.connect(self.hide)
-        self._raiser = QTimer(self)
-        self._raiser.setInterval(_STAY_ON_TOP_MS)
-        self._raiser.timeout.connect(self.raise_)
 
     def show_board(self, board: Board) -> None:
         self._over.stop()
         if not board.rows:
             self.hide()
             return
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        area = self.area
         most = area.size() * _BOARD_SHARE
         for size in _TEXT_SIZES:
             self._fill(board, size, most.width())
@@ -130,13 +120,16 @@ class BoardWindow(QWidget):
         while self._rows.count():
             self._rows.takeAt(0).widget().deleteLater()
         if board.title:
-            self._add(board.title, _TITLE_SIZE, 0, 0, 2, "boardTitle")
-        for y, (left, right) in enumerate(board.rows, start=1):
-            self._add(left, size, y, 0, 1 if right else 2)
+            self._add(board.title, _TITLE_SIZE, 0, 0, 2 * board.columns, "boardTitle")
+        self._rows.setHorizontalSpacing(_BOARD_MARGIN // board.columns)
+        lines = math.ceil(len(board.rows) / board.columns)
+        for i, (left, right) in enumerate(board.rows):
+            x, y = 2 * (i // lines), 1 + i % lines
+            self._add(left, size, y, x, 1 if right else 2)
             if right:
                 # Long lists of names need lines, and short numbers must not be broken.
-                text = self._add(right, size, y, 1, 1)
-                longest = widest * 2 // 3
+                text = self._add(right, size, y, x + 1, 1)
+                longest = widest * 2 // (3 * board.columns)
                 is_long = text.fontMetrics().horizontalAdvance(right) > longest
                 text.setWordWrap(is_long)
                 text.setMinimumWidth(longest if is_long else 0)
@@ -150,17 +143,6 @@ class BoardWindow(QWidget):
         result.show()  # Otherwise it has no size yet if the board is already open.
         result.ensurePolished()
         return result
-
-    def showEvent(self, event) -> None:  # noqa: N802 - Qt's name
-        super().showEvent(event)
-        self._raiser.start()  # A slideshow that starts later would cover it.
-
-    def hideEvent(self, event) -> None:  # noqa: N802 - Qt's name
-        super().hideEvent(event)
-        self._raiser.stop()
-
-    def mousePressEvent(self, _event) -> None:  # noqa: N802 - Qt's name
-        self.hide()
 
 
 def _corners(box: QRect, size: QSize) -> Iterator[QPoint]:

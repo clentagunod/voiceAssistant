@@ -12,15 +12,35 @@ from typing import Annotated
 import typer
 
 from voiceassist import __version__
-from voiceassist.actions.display import Board, Marks, as_text
+from voiceassist.actions.display import Shown, as_text
 from voiceassist.actions.files import FILES, OTHER, TO_EDIT, NumberedFile, is_url
+from voiceassist.backup import (
+    BEFORE,
+    BackupError,
+    read_backup,
+    restore_backup,
+    save_backup,
+    suggested_place,
+)
 from voiceassist.core.commands import CommandError
+from voiceassist.core.rights import EVERYTHING, RIGHTS
 from voiceassist.core.settings import SETTINGS, SettingError, get_setting
-from voiceassist.models import EXTRA_FILES, ModelError, download_models, missing_models
-from voiceassist.paths import data_dir, models_dir
-from voiceassist.runtime import apply_outside, open_database, own_commands
+from voiceassist.model_list import LANGUAGE, MODELS, as_size, find_model
+from voiceassist.models import ModelError, bytes_left, download_models, missing_models
+from voiceassist.outside import apply_outside
+from voiceassist.paths import data_dir, database_path, models_dir
+from voiceassist.profiles import Profile, Profiles
+from voiceassist.runtime import (
+    missing_for_start,
+    open_database,
+    own_commands,
+    parts_for_start,
+    parts_in_use,
+    remove_model,
+    use_model,
+)
 from voiceassist.storage.database import Database, check_voice_name
-from voiceassist.storage.shelf import Shelf
+from voiceassist.storage.shelf import Entry, Shelf
 
 app = typer.Typer(
     help="Offline voice assistant for this computer. Without a command, it opens the window.",
@@ -34,10 +54,18 @@ voice_app = typer.Typer(help="Voices that Voice Recognition obeys.", no_args_is_
 action_app = typer.Typer(
     help="Find and allow what it can do besides your own commands.", no_args_is_help=True
 )
+model_app = typer.Typer(help="Models: download, choose and delete them.", no_args_is_help=True)
+profile_app = typer.Typer(help="All settings under a name, such as “exam”.", no_args_is_help=True)
+backup_app = typer.Typer(help="One file with everything that you made.", no_args_is_help=True)
 app.add_typer(file_app, name="file")
 app.add_typer(config_app, name="config")
 app.add_typer(voice_app, name="voice")
 app.add_typer(action_app, name="action")
+app.add_typer(model_app, name="model")
+app.add_typer(profile_app, name="profile")
+app.add_typer(backup_app, name="backup")
+
+_EXTRAS = "recognition", "gpu", "language"  # what is off at first and needs a download
 
 JsonOption = Annotated[bool, typer.Option("--json", help="Print JSON for use in scripts.")]
 
@@ -91,35 +119,42 @@ def run(
     mute: Annotated[bool, typer.Option("--mute", help="Do not speak replies.")] = False,
 ) -> None:
     """Listen to the microphone and carry out commands. Press Ctrl+C to stop."""
-    from voiceassist.core.assistant import Heard, Notice, Outcome, Problem, State
-    from voiceassist.runtime import build_assistant, listen
+    from voiceassist.core.assistant import Assistant, Heard, Notice, Outcome, Problem, State
+    from voiceassist.runtime import keep_listening
+
+    def wanted_mode() -> str:
+        wanted = get_setting("assistant.mode").parse(mode or database.get("assistant.mode"))
+        if wanted == "button":
+            raise SettingError("The Talk button is only in the window. Use --mode name or always.")
+        return wanted
+
+    def begin(assistant: Assistant) -> bool:
+        assistant.mode = wanted_mode()
+        needs_name = assistant.mode == "name" and database.get("recognition.mode") != "voice"
+        name = database.get("assistant.name")
+        hint = f"Say “{name}, next slide”." if needs_name else "Say a command."
+        typer.echo(f"Listening. {hint} Press Ctrl+C to stop.")
+        return True
 
     def show(event: object) -> None:
         if isinstance(event, Heard) and event.addressed:
             typer.echo(f"You:  {event.text}")
         elif isinstance(event, Outcome):
+            name = database.get("assistant.name")
             typer.echo(f"{name}:  {event.message or 'Done.'}  [{event.kind}]")
         elif isinstance(event, Problem | Notice) and event.message:
             typer.echo(event.message, err=True)
-        elif isinstance(event, Marks | Board):
-            typer.echo(as_text(event))
+        elif isinstance(event, Shown) and (text := as_text(event)):
+            typer.echo(text)
         elif event is State.ASLEEP:
-            typer.echo(f"Asleep. Say “{name}” to wake me.")
+            typer.echo(f"Asleep. Say “{database.get('assistant.name')}” to wake me.")
         elif event is State.STOPPED:
             typer.echo("Stopped listening.")
 
     with _database() as database:
-        name = database.get("assistant.name")
-        effective_mode = get_setting("assistant.mode").parse(mode or database.get("assistant.mode"))
-        if effective_mode == "button":
-            raise SettingError("The Talk button is only in the window. Use --mode name or always.")
+        wanted_mode()
         typer.echo("Loading…")
-        with build_assistant(database, show, speak=not mute) as assistant:
-            assistant.mode = effective_mode
-            needs_name = effective_mode == "name" and database.get("recognition.mode") != "voice"
-            hint = f"Say “{name}, next slide”." if needs_name else "Say a command."
-            typer.echo(f"Listening. {hint} Press Ctrl+C to stop.")
-            listen(assistant, database)
+        keep_listening(database, show, begin, lambda: typer.echo("Loading…"), speak=not mute)
 
 
 @app.command()
@@ -138,8 +173,8 @@ def test(
     def show(event: object) -> None:
         if isinstance(event, Notice):
             typer.echo(event.message, err=True)
-        elif isinstance(event, Marks | Board):
-            typer.echo(as_text(event), err=True)
+        elif isinstance(event, Shown) and (shown := as_text(event)):
+            typer.echo(shown, err=True)
 
     with (
         _database() as database,
@@ -184,30 +219,43 @@ def say(text: Annotated[str, typer.Argument(help="What to say, in quotes.")]) ->
 
     _require_models()
     with _database() as database:
-        load_speaker(database).say(text, database.get("voice.speed"), database.get("voice.volume"))
+        speed, volume = database.get("voice.speed"), database.get("voice.volume")
+        try:
+            load_speaker(database).say(text, speed, volume)
+        except ConnectionError as error:
+            raise SettingError(f"{error}. See: voiceassist devices") from None
 
 
 @app.command()
 def setup(
     extra: Annotated[
-        str, typer.Argument(help=f"An optional part instead: {', '.join(EXTRA_FILES)}.")
+        str, typer.Argument(help=f"An optional part instead: {', '.join(_EXTRAS)}.")
     ] = "",
 ) -> None:
     """Download the voice models (about 650 MB, only once)."""
-    if extra and extra not in EXTRA_FILES:
-        raise ModelError(f"Unknown part “{extra}”. Use one of: {', '.join(EXTRA_FILES)}")
-    waiting = missing_models(models_dir(), extra)
-    if not waiting:
+    if extra and extra not in _EXTRAS:
+        raise ModelError(f"Unknown part “{extra}”. Use one of: {', '.join(_EXTRAS)}")
+    with _database() as database:
+        parts = parts_for_start(database)
+        if extra:
+            parts = [database.get("language.model") if extra == LANGUAGE else extra]
+    _download(*parts)
+
+
+def _download(*parts: str) -> None:
+    if not missing_models(models_dir(), *parts):
         typer.echo("All models are already here.")
         return
-    with typer.progressbar(length=sum(f.size for f in waiting), label="Downloading") as bar:
+    left = bytes_left(models_dir(), *parts)
+    with typer.progressbar(length=left, label="Downloading") as bar:
         last: dict[str, int] = {}
 
         def progress(path: str, done: int, _total: int) -> None:
-            bar.update(done - last.get(path, 0))
+            # The first news about a file includes what an earlier try left here.
+            bar.update(done - last[path] if path in last else 0)
             last[path] = done
 
-        download_models(models_dir(), progress, extra)
+        download_models(models_dir(), *parts, progress=progress)
     typer.echo("Done. Everything now works offline.")
 
 
@@ -227,7 +275,9 @@ def doctor() -> None:
 
 
 def _require_models() -> None:
-    if missing := missing_models(models_dir()):
+    with _database() as database:
+        missing = missing_for_start(database)
+    if missing:
         raise ModelError(f"{len(missing)} model files are missing. Run: voiceassist setup")
 
 
@@ -239,23 +289,26 @@ def _check_models() -> str:
 def _check_microphone() -> str:
     from voiceassist.audio.devices import microphone_choices
 
+    return _check_device(microphone_choices(), "audio.microphone")
+
+
+def _check_speakers() -> str:
+    from voiceassist.audio.outputs import speaker_choices
+
+    return _check_device(speaker_choices(), "audio.speaker")
+
+
+def _check_device(choices: list, setting: str) -> str:
     with _database() as database:
-        key = database.get("audio.microphone")
-    choices = microphone_choices()
+        key = database.get(setting)
     if len(choices) < 2:  # The first one is only "System default".
-        raise RuntimeError("no microphone found")
+        raise RuntimeError("none found")
     for choice in choices:
         if choice.key == key:
             if choice.is_here:
                 return choice.name
             raise RuntimeError(f"{choice.name} isn't connected")
     raise RuntimeError("the chosen one was not found. Choose another in Settings")
-
-
-def _check_speakers() -> str:
-    import sounddevice
-
-    return str(sounddevice.query_devices(kind="output")["name"])
 
 
 def _check_libreoffice() -> str:
@@ -352,12 +405,16 @@ _CHECKS = (
 
 @app.command()
 def devices() -> None:
-    """List microphones. Use the second line with: config set audio.microphone "..."."""
+    """List microphones and speakers. Use the second line with: config set audio.microphone "..."
+    or audio.speaker."""
     from voiceassist.audio.devices import microphone_choices
+    from voiceassist.audio.outputs import speaker_choices
 
-    for choice in microphone_choices():
-        typer.echo(f"{choice.name}{'' if choice.is_here else ', not connected'}")
-        typer.echo(f"    {choice.key}")
+    for title, choices in (("Microphones", microphone_choices()), ("Speakers", speaker_choices())):
+        typer.echo(f"{title}:")
+        for choice in choices:
+            typer.echo(f"{choice.name}{'' if choice.is_here else ', not connected'}")
+            typer.echo(f"    {choice.key}")
 
 
 @app.command()
@@ -448,7 +505,8 @@ def voice_list() -> None:
     with _database() as database:
         voices = database.voices()
     for voice in voices:
-        typer.echo(f"{'*' if voice.enabled else ' '} {voice.name}")
+        rights = "" if voice.rights == EVERYTHING else f"  ({RIGHTS[voice.rights]})"
+        typer.echo(f"{'*' if voice.enabled else ' '} {voice.name}{rights}")
     if not voices:
         typer.echo("No saved voices yet. Add yours with: voice add NAME")
 
@@ -520,6 +578,17 @@ def voice_off(name: str) -> None:
     typer.echo(f"{name} is ignored now.")
 
 
+@voice_app.command("rights")
+def voice_rights(
+    name: str,
+    rights: Annotated[str, typer.Argument(help=f"One of: {', '.join(RIGHTS)}.")],
+) -> None:
+    """Decide what a saved voice may do, while Voice Recognition is on."""
+    with _database() as database:
+        database.set_rights(name, rights)
+    typer.echo(f"{name} may do: {RIGHTS[rights]}.")
+
+
 @voice_app.command("delete")
 def voice_delete(name: str) -> None:
     """Delete a saved voice."""
@@ -581,6 +650,131 @@ def _switch_action(key: str, on: bool) -> str:
     return item.title
 
 
+@model_app.command("list")
+def model_list(as_json: JsonOption = False) -> None:
+    """Show all models. The ones in use are marked with *."""
+    with _database() as database:
+        used = parts_in_use(database)
+    rows = [
+        {
+            "key": model.key,
+            "for": model.job,
+            "name": model.name,
+            "about": model.about,
+            "size": model.size,
+            "here": not missing_models(models_dir(), model.key),
+            "used": model.key in used,
+        }
+        for model in MODELS
+    ]
+    if as_json:
+        typer.echo(json.dumps(rows, ensure_ascii=False))
+        return
+    for row in rows:
+        here = "" if row["here"] else ", not downloaded"
+        typer.echo(f"{'*' if row['used'] else ' '} {row['key']} ({as_size(row['size'])}{here})")
+        typer.echo(f"    {row['name']}. {row['about']}")
+
+
+@model_app.command("get")
+def model_get(key: str) -> None:
+    """Download a model."""
+    _download(_known_model(key))
+
+
+@model_app.command("use")
+def model_use(key: str) -> None:
+    """Choose a model for its job, from the next start on."""
+    with _database() as database:
+        use_model(database, _known_model(key))
+    typer.echo(f"{find_model(key).name} is used from the next start on.")
+
+
+@model_app.command("delete")
+def model_delete(key: str) -> None:
+    """Delete a model that is not in use, to free its space."""
+    with _database() as database:
+        remove_model(database, _known_model(key))
+    typer.echo(f"Deleted {find_model(key).name}.")
+
+
+def _known_model(key: str) -> str:
+    if find_model(key) is None:
+        raise ModelError(f"Unknown model “{key}”. See: model list")
+    return key
+
+
+@profile_app.command("list")
+def profile_list() -> None:
+    """Show the saved profiles. The one in use is marked with *."""
+    with _database() as database:
+        profiles = Profiles(database)
+        for entry in profiles.all():
+            mark = "*" if profiles.is_in_use(entry.value) else " "
+            typer.echo(f"{mark} {entry.value.name}")
+
+
+@profile_app.command("save")
+def profile_save(name: str) -> None:
+    """Save all settings under a name, also in place of an older profile."""
+    with _database() as database:
+        typer.echo(f"Saved as “{Profiles(database).save(name)}”.")
+
+
+@profile_app.command("use")
+def profile_use(name: str) -> None:
+    """Change all settings to those of a profile."""
+    with _database() as database:
+        number = _known_profile(database, name).number
+        typer.echo(Profiles(database).use(number).report(is_running=False))
+
+
+@profile_app.command("delete")
+def profile_delete(name: str) -> None:
+    """Delete a profile. The settings stay as they are."""
+    with _database() as database:
+        entry = _known_profile(database, name)
+        Profiles(database).remove(entry.number)
+    typer.echo(f"Deleted the profile “{entry.value.name}”.")
+
+
+def _known_profile(database: Database, name: str) -> Entry[Profile]:
+    if entry := Profiles(database).find(name):
+        return entry
+    raise SettingError(f"No profile is named “{name}”. See: profile list")
+
+
+@backup_app.command("save")
+def backup_save(
+    file: Annotated[
+        Path | None, typer.Argument(help="A file or a folder. Without it: Documents.")
+    ] = None,
+) -> None:
+    """Save commands, lists, class records, voices, profiles and settings. Logins are not in it."""
+    path = (file or suggested_place()).expanduser()
+    if path.is_dir():
+        path /= suggested_place().name
+    with _database() as database:
+        save_backup(database, path)
+    typer.echo(f"Saved: {path}")
+
+
+@backup_app.command("restore")
+def backup_restore(file: Path) -> None:
+    """Put a backup in place of what is here. Close the window first."""
+    from voiceassist.ui.only_one import call
+
+    backup = read_backup(file.expanduser())
+    if call(str(database_path())):
+        raise BackupError("Close the window first, because it uses what I would replace.")
+    with _database() as database:
+        problems = restore_backup(database, backup)
+    typer.echo(f"Restored the backup from {backup.saved:%B %-d, %Y, %-I:%M %p}.")
+    typer.echo(f"What was here before: {data_dir() / BEFORE}")
+    for problem in problems:
+        typer.echo(problem)
+
+
 @config_app.command("list")
 def config_list(as_json: JsonOption = False) -> None:
     """Show every preference and its value."""
@@ -626,7 +820,9 @@ def main() -> None:
     data_dir().mkdir(parents=True, exist_ok=True)
     try:
         app()
-    except (CommandError, SettingError, ModelError, MicrophoneError, ImpressError) as error:
+    except (
+        *(CommandError, SettingError, ModelError, MicrophoneError, ImpressError, BackupError),
+    ) as error:
         typer.secho(f"Error: {error}", fg="red", err=True)
         sys.exit(1)
     except KeyboardInterrupt:

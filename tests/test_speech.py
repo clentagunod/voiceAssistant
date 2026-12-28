@@ -1,11 +1,9 @@
 """Real audio through the whole pipeline: Piper speaks, the detector and Whisper listen."""
 
 import threading
-import time
 
 import numpy as np
 import pytest
-import sounddevice
 
 from conftest import MODELS
 from voiceassist.audio.enroll import SENTENCES, Enrollment
@@ -15,7 +13,7 @@ from voiceassist.audio.transcriber import SAMPLE_RATE, Transcriber
 from voiceassist.audio.voiceprint import VoicePrinter
 from voiceassist.core.assistant import Ignored
 from voiceassist.core.recognition import VoiceCheck, load_reference_voices
-from voiceassist.models import EXTRA_FILES
+from voiceassist.model_list import PARTS
 from voiceassist.system import wait_for
 
 pytestmark = pytest.mark.models
@@ -88,7 +86,7 @@ def test_a_lecture_triggers_nothing(say_to):
 
 @pytest.mark.recognition
 def test_only_the_saved_voice_is_obeyed(make_assistant, database, embedder, transcriber, speaker):
-    voiceprint = VoicePrinter(MODELS / EXTRA_FILES["recognition"][0].path)
+    voiceprint = VoicePrinter(MODELS / PARTS["recognition"][0].path)
     enrollment = Enrollment(voiceprint)
     for sentence in SENTENCES:
         assert enrollment.add(speak(speaker, sentence).astype(np.float32) * 0.5) == ""
@@ -152,36 +150,12 @@ def test_silence_and_noise_give_no_text(transcriber):
     assert transcriber(np.zeros(2 * SAMPLE_RATE, np.float32)) == ""
 
 
-def test_speaking_can_be_stopped_from_another_thread(speaker, monkeypatch):
-    """Without a sound: a stand-in takes the sound as fast as a real speaker would play it."""
-
-    class Stream:
-        played, is_aborted = 0.0, False
-
-        def __init__(self, rate, **_):
-            self.rate = rate
-
-        def __enter__(self):
-            streams.append(self)
-            return self
-
-        def __exit__(self, *_):
-            pass
-
-        def write(self, block):
-            time.sleep(block.size / self.rate)
-            self.played += block.size / self.rate
-
-        def abort(self):
-            self.is_aborted = True
-
-    streams = []
-    monkeypatch.setattr(sounddevice, "OutputStream", Stream)
+def test_speaking_can_be_stopped_from_another_thread(speaker, streams):
     speaking = threading.Thread(target=speaker.say, args=("One, two, three, four, five.",))
     speaking.start()
-    assert wait_for(lambda: streams and streams[0].played, 5)
+    assert wait_for(lambda: streams and streams[0].sound.size, 5)
     speaker.hush()
     speaking.join(1)
-    assert not speaking.is_alive() and streams[0].is_aborted and streams[0].played < 1
+    assert not speaking.is_alive() and streams[0].is_closed and streams[0].cut_off
     speaker.say("Yes.")  # It is not silent forever.
-    assert not streams[1].is_aborted and streams[1].played > 0.3
+    assert not streams[1].cut_off and streams[1].sound.size > 0.3 * streams[1].rate

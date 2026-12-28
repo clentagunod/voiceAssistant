@@ -9,13 +9,14 @@ The question is asked if a phrase was said without the text or number that it ne
     !  asks first
     *  only for saved voices, or for whoever sits at the keyboard
     ~  what was said is private and never saved
+    ?  the reply tells something that can't be seen, so a beep can't replace it
     +  a shape in LibreOffice that is drawn at once
 """
 
 from dataclasses import dataclass
 from pathlib import Path
 
-_MARKS = "^!*~+"
+_MARKS = "^!*~?+"
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,10 @@ class Listed:
     @property
     def is_private(self) -> bool:
         return "~" in self.marks
+
+    @property
+    def tells(self) -> bool:
+        return "?" in self.marks
 
 
 def read_list(path: Path) -> list[Listed]:

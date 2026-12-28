@@ -3,7 +3,7 @@
 import ctypes
 from pathlib import Path
 
-from voiceassist.models import EXTRA_FILES
+from voiceassist.model_list import PARTS
 from voiceassist.paths import models_dir
 
 _CARDS = Path("/proc/driver/nvidia/gpus")
@@ -31,7 +31,7 @@ def load_library() -> None:
     """
     if not graphics_card():
         raise GpuError("No NVIDIA graphics card was found.")
-    folder = models_dir() / EXTRA_FILES["gpu"][0].path / "nvidia" / "cublas" / "lib"
+    folder = models_dir() / PARTS["gpu"][0].path / "nvidia" / "cublas" / "lib"
     for name in _LIBRARIES:
         own = folder / name
         try:

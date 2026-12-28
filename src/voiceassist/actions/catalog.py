@@ -17,6 +17,7 @@ class TargetKind(Enum):
 class ActionInfo:
     label: str
     target: TargetKind = TargetKind.NONE
+    tells: bool = False  # The reply tells something that can't be seen; see also listed.py.
 
 
 ACTIONS: dict[str, ActionInfo] = {
@@ -34,17 +35,17 @@ ACTIONS: dict[str, ActionInfo] = {
     "app.open": ActionInfo("Open an app", TargetKind.APP),
     "computer.run": ActionInfo("Do something on this computer", TargetKind.COMPUTER),
     "office.run": ActionInfo("Do something in LibreOffice", TargetKind.OFFICE),
-    "timer.start": ActionInfo("Start a timer", TargetKind.DURATION),
-    "timer.left": ActionInfo("Say how much time is left"),
+    "timer.start": ActionInfo("Start a timer", TargetKind.DURATION, tells=True),
+    "timer.left": ActionInfo("Say how much time is left", tells=True),
     "timer.cancel": ActionInfo("Stop the timer"),
-    "clock.time": ActionInfo("Say what time it is"),
-    "clock.date": ActionInfo("Say what day it is"),
+    "clock.time": ActionInfo("Say what time it is", tells=True),
+    "clock.date": ActionInfo("Say what day it is", tells=True),
     "sound.up": ActionInfo("Make the sound louder"),
     "sound.down": ActionInfo("Make the sound softer"),
     "sound.set": ActionInfo("Set the volume", TargetKind.NUMBER),
     "sound.mute": ActionInfo("Turn the sound off"),
     "sound.unmute": ActionInfo("Turn the sound back on"),
-    "assistant.say": ActionInfo("Only say the reply"),
+    "assistant.say": ActionInfo("Only say the reply", tells=True),
     "assistant.stop": ActionInfo("Stop listening until I call you"),
     "assistant.wake": ActionInfo("Listen again"),
     "assistant.off": ActionInfo("Turn the assistant off completely"),

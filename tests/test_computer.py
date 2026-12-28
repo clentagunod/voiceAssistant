@@ -71,6 +71,7 @@ def test_the_list_is_complete_and_clear(database, desktop):
         verb, _, about = command.target.partition(" ")
         assert verb in known and about, command.target
         assert command.label and command.group and command.phrases, command.target
+        assert command.tells or not command.label.startswith(("Say", "Tell")), command.target
         slot = slot_of(about)
         others = {slot_of(phrase) for phrase in command.phrases} - {slot, ""}
         assert not others, command.target
@@ -95,7 +96,17 @@ def test_the_mouse_typing_and_logins_need_trust():
     assert len(commands) > 25 and all(command.needs_trust for command in commands.values())
     private = {target for target, command in computer_commands().items() if command.is_private}
     logins = {target for target in commands if target.startswith("login")}
-    assert private == {"type text {text}", "type letters {text}", "mode say", *logins}
+    typed = {"type text {text}", "type letters {text}", "mode say"}
+    absent = {
+        f"attendance {what}" for what in ("say", "absent {text}", "late {text}", "here {text}")
+    }
+    assert private == {*typed, *logins, *absent, "slides next"}
+
+
+def test_what_is_known_about_students_needs_trust():
+    verbs = ("attendance", "scores", "records")
+    about_students = [c for t, c in computer_commands().items() if t.startswith(verbs)]
+    assert len(about_students) == 7 and all(c.needs_trust for c in about_students)
 
 
 def test_websites_are_safe_and_can_be_said_in_two_ways():

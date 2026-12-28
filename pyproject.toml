@@ -46,6 +46,7 @@ markers = [
     "recognition: needs the downloaded voice recognition model",
     "gpu: needs an NVIDIA graphics card and the downloaded library for it",
     "language: needs the downloaded AI model",
+    "filipino: needs the downloaded Whisper model Large Turbo",
     "impress: needs LibreOffice and an X display (use xvfb-run)",
     "screen: needs xfwm4 and an empty X display (use xvfb-run)",
 ]

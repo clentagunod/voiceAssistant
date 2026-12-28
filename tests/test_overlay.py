@@ -1,14 +1,19 @@
-"""What is drawn over the other windows: the numbers to click, and the large board."""
+"""What is drawn over the other windows: the numbers to click, and what the class sees."""
+
+import time
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
-from voiceassist.actions.display import Board, Mark, Marks, as_text
+from voiceassist.actions.display import Board, Caption, Countdown, Mark, Marks, NoiseMeter, as_text
 from voiceassist.core.assistant import State
+from voiceassist.ui import projector
 from voiceassist.ui.app import MainWindow
 from voiceassist.ui.overlay import BoardWindow, Numbers
+from voiceassist.ui.projector import CaptionWindow, CountdownWindow, NoiseWindow, class_screen
 from voiceassist.ui.theme import apply_theme
 
 
@@ -23,6 +28,14 @@ def numbers(qapp):
 def board(qapp):
     apply_theme(qapp)
     window = BoardWindow()
+    yield window
+    window.close()
+
+
+@pytest.fixture
+def countdown(qapp):
+    apply_theme(qapp)
+    window = CountdownWindow(QGuiApplication.primaryScreen)
     yield window
     window.close()
 
@@ -100,13 +113,150 @@ def test_the_board_closes_by_a_click_or_in_time(board):
     assert not board.isVisible()
 
 
+def test_the_countdown_shows_what_is_left(countdown):
+    countdown.show_countdown(Countdown(time.monotonic() + 299.5, "group work", "3 minutes sharing"))
+    assert countdown.digits.text() == "5:00"
+    assert (
+        countdown.name.text() == "Group work" and countdown.then.text() == "Then: 3 minutes sharing"
+    )
+    area = QGuiApplication.primaryScreen().availableGeometry()
+    assert area.contains(countdown.geometry())
+    assert countdown.width() > 0.5 * area.width()
+    for line in (countdown.name, countdown.digits, countdown.then):
+        assert line.width() >= line.fontMetrics().horizontalAdvance(line.text())
+    size = countdown.size()
+    countdown._countdown = Countdown(time.monotonic() + 9.5)
+    countdown._count()
+    assert countdown.digits.text() == "0:10" and countdown.size() == size  # It must not jump.
+
+
+def test_the_small_countdown_leaves_the_slide_visible(countdown):
+    ends = time.monotonic() + 299.5
+    countdown.show_countdown(Countdown(ends, "group work", "3 minutes sharing", is_small=True))
+    area = QGuiApplication.primaryScreen().availableGeometry()
+    assert area.contains(countdown.geometry())
+    assert countdown.geometry().left() > area.center().x()
+    assert countdown.geometry().bottom() < area.center().y()
+    assert countdown.name.isVisible() and not countdown.then.isVisible()
+
+
+def test_the_countdown_changes_its_colors_and_goes_away(countdown):
+    countdown.show_countdown(Countdown(time.monotonic() + 61, warn_before=60))
+    assert countdown.digits.objectName() == "boardText"
+    countdown.show_countdown(Countdown(time.monotonic() + 59, warn_before=60))
+    assert countdown.digits.objectName() == "boardAlmostOver"
+    countdown.show_countdown(Countdown(time.monotonic(), warn_before=60))
+    assert countdown.digits.text() == "0:00" and countdown.objectName() == "boardOver"
+    assert countdown._over.isActive() and not countdown._counter.isActive()
+    countdown.show_countdown(Countdown(time.monotonic() + 60))  # A new one began meanwhile.
+    assert countdown.objectName() == "board" and not countdown._over.isActive()
+    QTest.mouseClick(countdown, Qt.MouseButton.LeftButton)
+    assert not countdown.isVisible() and not countdown._counter.isActive()
+    countdown.show_countdown(Countdown(time.monotonic() + 60))
+    countdown.show_countdown(Countdown())
+    assert not countdown.isVisible()
+
+
+def test_the_noise_meter_turns_red_when_it_stays_loud(qapp):
+    apply_theme(qapp)
+    now = [0.9]
+    noise = NoiseWindow(QGuiApplication.primaryScreen, lambda: now[0], lambda: 60)
+
+    def pass_time(seconds):
+        for _ in range(10 * seconds):
+            noise.listen()
+
+    noise.show_meter(True)
+    assert QGuiApplication.primaryScreen().availableGeometry().contains(noise.geometry())
+    noise.listen()
+    assert not noise.is_too_loud  # One cough is no noise.
+    pass_time(3)
+    assert noise.is_too_loud and noise.objectName() == "boardOver"
+    now[0] = 0.57
+    pass_time(10)
+    assert noise.is_too_loud  # Just below the limit, it must not flicker.
+    now[0] = None  # The assistant speaks.
+    pass_time(10)
+    assert noise.level == pytest.approx(0.57, abs=0.01)
+    now[0] = 0.3
+    pass_time(10)
+    assert not noise.is_too_loud and noise.objectName() == "board"
+    noise.grab()  # Drawing must not fail.
+    noise.show_meter(False)
+    assert not noise.isVisible() and not noise._meter.isActive()
+    noise.close()
+
+
+@pytest.fixture
+def captions(qapp):
+    apply_theme(qapp)
+    window = CaptionWindow(QGuiApplication.primaryScreen)
+    yield window
+    window.close()
+
+
+def test_captions_show_the_last_two_lines(captions):
+    captions.show_caption(Caption("Good morning, class."))
+    captions.show_caption(Caption("Today we", is_finished=False))
+    assert captions.text.text() == "Good morning, class. Today we"
+    captions.show_caption(Caption("Today we talk", is_finished=False))
+    captions.show_caption(Caption("Today we talk about plants."))
+    assert (
+        " ".join(captions.text.text().split()) == "Good morning, class. Today we talk about plants."
+    )
+    assert captions.windowFlags() & Qt.WindowType.WindowTransparentForInput
+    area = QGuiApplication.primaryScreen().availableGeometry()
+    size = captions.size()
+    for i in range(100):
+        captions.show_caption(Caption(f"This is sentence number {i} of a very long lesson."))
+        assert captions.size() == size and area.contains(captions.geometry())
+        lines = captions.text.text().splitlines()
+        assert len(lines) <= 2 and lines[-1].endswith("lesson.")
+        assert all(
+            captions.text.fontMetrics().horizontalAdvance(line) <= size.width() for line in lines
+        )
+    assert len(captions._said) < 200  # It doesn't remember the whole lesson.
+
+
+def test_captions_go_away(captions):
+    captions.show_caption(Caption("Next", is_finished=False))
+    captions.show_caption(Caption(""))  # It became a command.
+    assert not captions.isVisible()
+    captions.show_caption(Caption("Good morning."))
+    assert captions.isVisible() and captions._over.isActive()
+    captions._over.timeout.emit()  # after some silence
+    assert not captions.isVisible()
+    captions.show_caption(Caption("Hello."))
+    assert captions.text.text() == "Hello."
+    captions.show_caption(Caption(is_over=True))
+    assert not captions.isVisible() and captions._said == []
+
+
+def test_large_windows_are_on_the_second_screen(qapp, monkeypatch):
+    main, beamer = object(), object()
+    screens = [beamer, main]
+    monkeypatch.setattr(
+        projector,
+        "QGuiApplication",
+        SimpleNamespace(primaryScreen=lambda: main, screens=lambda: screens),
+    )
+    assert class_screen(wants_second=True) is beamer
+    assert class_screen(wants_second=False) is main
+    screens.remove(beamer)
+    assert class_screen(wants_second=True) is main
+
+
 def test_the_window_shows_them_until_the_assistant_stops(database, qapp):
     window = MainWindow(database)
     window.engine.event.emit(marks((10, 10, 50, 20)))
     window.engine.event.emit(Board("Score", (("A", "1"),)))
-    assert window.numbers.isVisible() and window.board.isVisible()
+    window.engine.event.emit(Countdown(time.monotonic() + 60))
+    window.engine.event.emit(NoiseMeter())
+    window.engine.event.emit(Caption("Good morning."))
+    shown = window.numbers, window.board, window.countdown, window.noise, window.captions
+    assert all(each.isVisible() for each in shown)
     window.engine.event.emit(State.STOPPED)
-    assert not window.numbers.isVisible() and not window.board.isVisible()
+    assert not any(each.isVisible() for each in shown)
     window.quit()
 
 

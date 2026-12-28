@@ -6,6 +6,7 @@ import time
 
 import pytest
 
+from conftest import FakeImpress
 from voiceassist.actions import impress as impress_module
 from voiceassist.actions import runner as runner_module
 from voiceassist.actions import sound
@@ -14,25 +15,11 @@ from voiceassist.actions.errors import ActionError
 from voiceassist.actions.impress import ImpressController, ImpressError, _within
 from voiceassist.actions.office import office_commands
 from voiceassist.actions.runner import ActionRunner
-from voiceassist.actions.timer import Timer
+from voiceassist.actions.timer import Step, Timer
 from voiceassist.core.assistant import Notice
 from voiceassist.core.commands import Command
 
 FIREFOX = App("firefox", "Firefox", ("firefox",))
-
-
-class FakeImpress:
-    """Writes down what it is asked to do."""
-
-    def __init__(self):
-        self.done = []
-
-    def __getattr__(self, name):
-        def call(*values):
-            self.done.append((name, *values))
-            return 4 if name == "skip" else None  # the number of the slide it shows
-
-        return call
 
 
 @pytest.fixture
@@ -94,7 +81,7 @@ def test_timer(run_action):
 def test_the_timer_rings_once():
     now = [100.0]
     timer = Timer(lambda: now[0])
-    timer.start(60)
+    timer.start(Step(60))
     now[0] = 159.5
     assert (timer.left, timer.is_up()) == (1, False)
     now[0] = 160

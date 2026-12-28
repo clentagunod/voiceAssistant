@@ -1,7 +1,7 @@
 """Routines: one sentence starts several steps. Each step is something that you could also say."""
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from voiceassist.actions.errors import ActionError
@@ -32,29 +32,34 @@ class Routines:
         self._is_running = False
 
     def run(self, number: int) -> str:
-        """Carry out the steps, and stop at the first one that fails. Returns all replies."""
+        """Carry out the steps of this routine. Returns all replies."""
         routine = self._shelf.get(number)
         if routine is None:
             raise ActionError("That routine isn't there any more.")
         if self._is_running:
             raise ActionError("A routine can't start another routine.")
         self._is_running = True
-        replies = []
         try:
-            for count, step in enumerate(routine.steps, start=1):
-                try:
-                    replies.append(self._take(step))
-                except ActionError as error:
-                    raise ActionError(f"Step {count} didn't work. {error}") from None
+            return take_all(routine.steps, self._take)
         finally:
             self._is_running = False
-        return " ".join(filter(None, replies)) or "Done."
 
     def _take(self, step: str) -> str:
         if (seconds := waiting_time(step)) is None:
             return self._carry_out(step)
         self._sleep(seconds)
         return ""
+
+
+def take_all(steps: Sequence[str], take: Callable[[str], str]) -> str:
+    """One after the other, until one fails. Returns all replies."""
+    replies = []
+    for count, step in enumerate(steps, start=1):
+        try:
+            replies.append(take(step))
+        except ActionError as error:
+            raise ActionError(f"Step {count} didn't work. {error}") from None
+    return " ".join(filter(None, replies)) or "Done."
 
 
 def waiting_time(step: str) -> int | None:

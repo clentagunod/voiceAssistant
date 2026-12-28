@@ -130,6 +130,7 @@ class ActionsPage(Page):
         self._name = settings["assistant.name"]
         self._mode = settings["assistant.mode"]
         self._voices_only = settings["recognition.mode"] == "voice"
+        self._can_type = settings["window.talk_bar"]
         self._is_name_needed = self._mode == "name" and not self._voices_only
         self.intro.setText(self._explain())
 
@@ -154,8 +155,8 @@ class ActionsPage(Page):
             text = "Just say it"
         else:
             text = f"After “{self._name}”"
-        if item.needs_trust and self._voices_only is False:
-            return "Only typed"
+        if item.needs_trust and not self._voices_only:
+            return "Only typed" if self._can_type else "With Voice Recognition"
         return f"{text}, asks first" if item.asks_first else text
 
     def switch(self, item: Item, on: bool) -> None:

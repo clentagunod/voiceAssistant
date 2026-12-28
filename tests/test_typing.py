@@ -291,8 +291,8 @@ class Ears:
         self.ways.append("command")
         return self.says
 
-    def plain(self, _audio):
-        self.ways.append("plain")
+    def written(self, _audio):
+        self.ways.append("written")
         return self.says
 
     def spelling(self, _audio):
@@ -337,7 +337,7 @@ def test_dictation_from_beginning_to_end(assistant, say, ears, paper, database):
     assert "Typing what you say" in events(assistant, ModeChanged)[-1].explanation
     say("Dear parents,", "aloud")
     say("Next slide please.", "aloud")  # This is text now, not a command.
-    assert ears.ways == ["plain", "plain"]
+    assert ears.ways == ["written", "written"]
     assert paper.text == "Dear parents, next slide please."
     say("Scratch that.", "aloud")
     say("That is all we know about the museum.", "aloud")

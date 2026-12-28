@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import groupby
 from os.path import commonprefix
@@ -52,9 +52,11 @@ _READING_SECONDS = 300
 _ANSWER_SECONDS = 10
 _WRITING_SECONDS = 40
 _LETTERS_PER_SECOND = 40  # what even a slow processor can read, ten times over
+_TOKENS_PER_SECOND = 3  # the same for writing, with the largest model
 _PROCESSOR = "none"  # llama.cpp's word for "no graphics card"
 
 STILL_LOADING = "The AI model is still getting ready. Please say that again in a moment."
+STILL_WRITING = "The AI model is still writing something else. Please ask me again in a minute."
 
 _INSTRUCTIONS = (
     "You are the ears of a voice assistant for a teacher. It runs on a computer with a slideshow, "
@@ -65,7 +67,10 @@ _INSTRUCTIONS = (
     "for questions about other topics, and for wishes that no action fulfills."
 )
 _END = "<|im_end|>"  # of each message
-_MARKUP = re.compile(r"[*#`<>|\\]")  # Nobody should see or hear it.
+# Nobody should see or hear these. But a star between numbers is a sign, as in 3 * 4.
+_MARKUP = re.compile(r"\*\*|(?<!\w)\*(?=\w)|(?<=\w)\*(?!\w)|[#`<>|\\]")
+# Control marks are made of these. In a text, the model gets wide ones instead, and copies them.
+_TO_WIDE, _FROM_WIDE = str.maketrans("<>|", "＜＞｜"), str.maketrans("＜＞｜", "<>|")
 _NOTHING = "none"
 _ARROW = " => "
 _EXAMPLES = (
@@ -166,6 +171,32 @@ def _without_a_phrase(command: Command, said: str) -> Candidate:
     return Candidate(_NO_PHRASE, fill_in(phrase, value), command, value)
 
 
+class _Line:
+    """Lets one at a time through, in the order they came.
+
+    With an ordinary lock, a quiz with its many short requests would let no question in between.
+    """
+
+    def __init__(self) -> None:
+        self._moved = threading.Condition()
+        self._waiting: list[object] = []
+
+    @contextlib.contextmanager
+    def turn(self, patience: float | None) -> Iterator[None]:
+        """Raises TimeoutError if this turn doesn't come within `patience` seconds."""
+        me = object()
+        try:
+            with self._moved:
+                self._waiting.append(me)
+                if not self._moved.wait_for(lambda: self._waiting[0] is me, patience):
+                    raise TimeoutError
+            yield
+        finally:
+            with self._moved:
+                self._waiting.remove(me)
+                self._moved.notify_all()
+
+
 class LanguageModel:
     """Loads and works in the background. Until it is ready, it has no ideas."""
 
@@ -187,6 +218,7 @@ class LanguageModel:
         self._changed = threading.Event()
         self._ready = threading.Event()
         self._closed = threading.Event()
+        self._line = _Line()  # for the half that writes
         self._server: _Server | None = None
         self._task: _Task | None = None
         self._thread: threading.Thread | None = None
@@ -209,12 +241,25 @@ class LanguageModel:
         task = self._task
         return self._ask(lambda server: task.answer(server, said)) if task else None
 
-    def write(self, task: str, text: str, most_tokens: int) -> str | None:
+    def write(
+        self,
+        task: str,
+        text: str,
+        most_tokens: int,
+        grammar: str = "",
+        patience: float | None = None,
+    ) -> str | None:
         """Free text about something else, such as an answer to a question, in one or more lines.
 
-        None while the model isn't ready. Other threads may use this too, for longer work.
+        If the tokens don't suffice, it ends after the last whole sentence or line. A `grammar` in
+        llama.cpp's own form allows nothing else. None while the model isn't ready. Other threads
+        may use this too, for longer work. Raises TimeoutError if they are still not done after
+        `patience` seconds.
         """
-        return self._ask(lambda server: _write(server, task, text[:_LONGEST_TEXT], most_tokens))
+        text = text[:_LONGEST_TEXT]
+        # If it waited at the server, its time limit would run already, and that stops the model.
+        with self._line.turn(patience):
+            return self._ask(lambda server: _write(server, task, text, most_tokens, grammar))
 
     def _ask[T](self, use: Callable[["_Server"], T]) -> T | None:
         server = self._server
@@ -229,6 +274,10 @@ class LanguageModel:
             self.close()
             self._notify("The AI model stopped. Only the phrases count until you start me again.")
             return None
+
+    @property
+    def is_ready(self) -> bool:
+        return self._ready.is_set()
 
     @property
     def is_getting_ready(self) -> bool:
@@ -401,21 +450,31 @@ class _Task:
         return Idea(wish, self._commands.get(title), certainty, self._known)
 
 
-def _write(server: "_Server", task: str, text: str, most_tokens: int) -> str:
-    lines = [_plain(line) for line in text.splitlines()]
+def _write(server: "_Server", task: str, text: str, most_tokens: int, grammar: str) -> str:
+    prompt = _message("system", _harmless(task)) + _message("user", _harmless(text)) + _reply()
     answer = server.ask(
         "/completion",
         {
-            "prompt": _message("system", task) + _message("user", "\n".join(lines)) + _reply(),
+            "prompt": prompt,
             "temperature": 0,
             "n_predict": most_tokens,
             "stop": [_END],
             "id_slot": _FOR_WRITING,
+            **({"grammar": grammar} if grammar else {}),
         },
-        _WRITING_SECONDS + len(text) / _LETTERS_PER_SECOND,
+        max(_WRITING_SECONDS, most_tokens / _TOKENS_PER_SECOND) + len(text) / _LETTERS_PER_SECOND,
     )
     written = _MARKUP.sub("", str(answer.get("content", "")))
-    return "\n".join(filter(None, (line.strip(" -") for line in written.splitlines())))
+    if answer.get("stop_type") == "limit":
+        ends = [found.end() for found in re.finditer(r"[.!?](?!\S)|\n", written)]
+        written = written[: ends[-1]] if ends else written
+    lines = (line.strip(" -*") for line in written.translate(_FROM_WIDE).splitlines())
+    return "\n".join(filter(None, lines))
+
+
+def _harmless(text: str) -> str:
+    """With all its signs, but nothing in it can pass for a control mark."""
+    return "\n".join(" ".join(line.split()) for line in text.translate(_TO_WIDE).splitlines())
 
 
 def _plain(text: str) -> str:
@@ -478,10 +537,11 @@ class _Server:
             *(str(program), "--model", str(weights), "--host", str(self._socket)),
             *("--device", device, *load),
             *("--ctx-size", str(2 * _CONTEXT), "--parallel", "2"),
-            # Small steps let it return to the end of the list after each sentence. By default it
-            # would also keep up to 8 GB of old sentences in memory.
+            # Small steps let it return to the end of the list after each sentence. With less than 4
+            # checkpoints, it forgets where that is if a sentence is long or comes twice, and reads
+            # the whole list again. By default it would also keep up to 8 GB of old sentences.
             *("--batch-size", "64", "--ubatch-size", "64"),
-            *("--cache-ram", "0", "--ctx-checkpoints", "2"),
+            *("--cache-ram", "0", "--ctx-checkpoints", "4"),
             *("--offline", "--no-webui", "--no-slots"),
         ]
         try:

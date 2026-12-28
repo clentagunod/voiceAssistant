@@ -100,13 +100,13 @@ def cover_everything(widget: QWidget, *more: Qt.WindowType) -> None:
     widget.setWindowTitle("Voice Assistant")
 
 
-def confirm(parent: QWidget, question: str, action: str) -> bool:
+def confirm(parent: QWidget, question: str, action: str, other: str = "Keep") -> bool:
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Question)
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.setText(question)
     yes = box.addButton(action, QMessageBox.ButtonRole.DestructiveRole)
-    box.addButton("Keep", QMessageBox.ButtonRole.RejectRole)
+    box.addButton(other, QMessageBox.ButtonRole.RejectRole)
     box.exec()
     return box.clickedButton() is yes
 

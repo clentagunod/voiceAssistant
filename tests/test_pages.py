@@ -17,7 +17,7 @@ from voiceassist.ui.app import MainWindow
 from voiceassist.ui.apps import OwnAppDialog
 from voiceassist.ui.files import FileDialog
 
-HOME, COMMANDS, ACTIONS, FILES_PAGE, APPS, ORGANIZER, SETTINGS, HISTORY = range(8)
+HOME, COMMANDS, ACTIONS, FILES_PAGE, APPS, ORGANIZER, MODELS_PAGE, SETTINGS, HISTORY = range(9)
 
 
 @pytest.fixture

@@ -3,10 +3,11 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtCore import QPoint, Qt
 
+from voiceassist import runtime
 from voiceassist.core.assistant import Heard, Outcome, Preview, Problem, State
 from voiceassist.core.commands import load_commands
+from voiceassist.core.settings import get_setting
 from voiceassist.storage.database import Database
-from voiceassist.ui import engine as engine_module
 from voiceassist.ui.app import MainWindow
 from voiceassist.ui.commands import CommandDialog
 from voiceassist.ui.floating import DIAMETER
@@ -28,7 +29,7 @@ def running(window, qtbot, monkeypatch, make_assistant):
     """A window whose assistant really runs, but on typed text instead of a microphone."""
     made = []
 
-    def build(_database, on_event, asleep):
+    def build(_database, on_event, **_):
         assistant = make_assistant()
         assistant._emit = on_event
         made.append(assistant)
@@ -39,9 +40,10 @@ def running(window, qtbot, monkeypatch, make_assistant):
         while not assistant._stop.wait(0.01):
             assistant._run_requests()
 
-    monkeypatch.setattr(engine_module, "build_assistant", build)
-    monkeypatch.setattr(engine_module, "listen", listen)
-    monkeypatch.setattr("voiceassist.ui.home.missing_models", lambda _: [])
+    monkeypatch.setattr(runtime, "build_assistant", build)
+    monkeypatch.setattr(runtime, "listen", listen)
+    monkeypatch.setattr("voiceassist.ui.home.missing_for_start", lambda _: [])
+    window._database.set("window.talk_bar", True)
     window.home.refresh()
     qtbot.mouseClick(window.home.orb, Qt.MouseButton.LeftButton)
     qtbot.waitUntil(lambda: window.home.headline.text() == "Listening…")
@@ -67,6 +69,33 @@ def test_clicking_the_circle_stops(running, qtbot):
     qtbot.waitUntil(lambda: window.home.headline.text() == "Not listening")
     assert window.engine.mood is Mood.OFF
     assert not window.home.typed.isEnabled()
+
+
+def test_talk_and_the_command_field_are_off_until_they_are_ticked(running, qtbot, monkeypatch):
+    window, _ = running
+    home, tick = window.home, window.settings.fields["window.talk_bar"]
+    pressed = []
+    monkeypatch.setattr(window.engine._assistant, "press_talk", lambda: pressed.append(1))
+
+    def save(ticked, mode="name"):
+        tick.setChecked(ticked)
+        window.settings.fields["assistant.mode"].choose(mode)
+        window.settings.save()
+        window.sidebar.setCurrentRow(1)
+        window.sidebar.setCurrentRow(0)
+        window.activateWindow()
+        qtbot.waitActive(window).__exit__(None, None, None)
+        qtbot.keyClick(window, Qt.Key.Key_Space, Qt.KeyboardModifier.ControlModifier)
+        qtbot.wait(200)  # A button that is pressed by its keys only clicks after 0.1 s.
+        seen, count = (home.talk.isVisible(), home.typed.isVisible()), len(pressed)
+        pressed.clear()
+        return seen, count
+
+    assert get_setting("window.talk_bar").default is False
+    assert save(True) == ((True, True), 1)
+    assert save(False) == ((False, False), 0)  # Ctrl+Space is off as well.
+    # It only listens after Talk, so without that button nobody could give a command.
+    assert save(False, mode="button") == ((True, False), 1)
 
 
 def add_phrase(window, qtbot, monkeypatch, row, phrase):
@@ -128,9 +157,16 @@ def test_invalid_settings_are_explained(window, database):
     assert database.get("matcher.ask_score") == 0.60
 
 
+def test_wishes_for_answers_have_a_limit_while_typing(window, database):
+    window.settings.fields["answers.instructions"].insert("Be kind. " * 50)
+    window.settings.save()
+    assert window.settings.message.text() == "Settings saved."
+    assert len(database.get("answers.instructions")) in (299, 300)
+
+
 def test_missing_models_offer_the_download(window, monkeypatch):
     waiting = [SimpleNamespace(size=75_000_000), SimpleNamespace(size=3_000_000)]
-    monkeypatch.setattr("voiceassist.ui.home.missing_models", lambda _: waiting)
+    monkeypatch.setattr("voiceassist.ui.home.missing_for_start", lambda _: waiting)
     window.home.refresh()
     assert window.home.download.isVisible()
     assert window.home.download.text() == "Download voice models (78 MB)"

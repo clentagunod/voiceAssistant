@@ -12,23 +12,29 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
 from voiceassist.actions.answers import is_question, work_out
+from voiceassist.actions.catalog import ACTIONS
 from voiceassist.actions.display import Shown
 from voiceassist.actions.errors import ActionError, NeedsYes
 from voiceassist.actions.impress import ImpressError
+from voiceassist.actions.learning import Learning
 from voiceassist.actions.library import Library
 from voiceassist.actions.modes import Mode
 from voiceassist.actions.runner import ActionRunner
+from voiceassist.actions.timer import steps_in
+from voiceassist.actions.timetable import Lesson
+from voiceassist.audio.beeps import Beep
 from voiceassist.core.commands import Command, slot_for
 from voiceassist.core.hearing import Hearing, Name
-from voiceassist.core.language import STILL_LOADING, LanguageModel, weigh
+from voiceassist.core.language import STILL_LOADING, STILL_WRITING, LanguageModel, weigh
 from voiceassist.core.matcher import Decision, Match, Matcher, decide
 from voiceassist.core.numbers import QUESTIONS, TEXT, example, fill_in, find_answer
 from voiceassist.core.recognition import Recognized, VoiceCheck
+from voiceassist.core.rights import EVERYTHING, refusal
 from voiceassist.core.text import normalize, words
 from voiceassist.storage.database import Database
 
@@ -51,11 +57,13 @@ _LIBRARY_RUN_SCORE = 0.85
 _LIBRARY_ASK_SCORE = 0.72
 _HOME_ADVANTAGE = 0.05
 _CERTAINTY = {Decision.IGNORE: 0, Decision.ASK: 1, Decision.RUN: 2}
-_ONLY_TRUSTED = (
-    "I only do that for a saved voice. Turn on Voice Recognition in Settings, or type it."
-)
+_CAPTION_WORDS = 3  # Shorter beginnings of a sentence may still become a command.
+_ONLY_TRUSTED = "I only do that for a saved voice. Turn on Voice Recognition in Settings."
 _HIDDEN = "•••"  # what the window shows in place of private words
-_ANSWER = "computer.run", "answer {text}"  # what the list of actions calls it
+_ABOUT_A_MODE = {"computer.run mode undo", "computer.run mode say"}  # They repeat what was said.
+_BEEPS = {"done": Beep.DONE, "cancelled": Beep.DONE, "asked": Beep.ASKING}
+# What the list of actions calls them.
+_ANSWER, _STEPS = ("computer.run", "answer {text}"), ("computer.run", "timer steps {text}")
 
 
 class State(Enum):
@@ -119,7 +127,23 @@ class ModeChanged:
     explanation: str
 
 
-Event = State | Heard | Preview | Ignored | Outcome | Problem | Notice | ModeChanged | Shown
+@dataclass(frozen=True)
+class SettingsChanged:
+    """An action changed them, so what shows them must look again."""
+
+
+Event = (
+    State
+    | Heard
+    | Preview
+    | Ignored
+    | Outcome
+    | Problem
+    | Notice
+    | ModeChanged
+    | SettingsChanged
+    | Shown
+)
 
 
 @dataclass(frozen=True)
@@ -127,7 +151,13 @@ class _Question:
     """What it asked about, and what a "yes" does, if that is not the command itself."""
 
     match: Match
+    said: "Said"  # what made it ask
     go_on: Callable[[], str] | None = None
+
+    @property
+    def is_guess(self) -> bool:
+        """Whether this was "Did you mean…?"."""
+        return self.match.decision is Decision.ASK and self.match.value is None and not self.go_on
 
 
 @dataclass(frozen=True)
@@ -139,15 +169,20 @@ class Said:
     voice: str = ""  # the saved voice that said it
     how: str = "voice"  # or "talk" for the Talk button, or "typed"
     started: float = 0.0
+    rights: str = EVERYTHING  # of that voice
 
     @property
     def is_trusted(self) -> bool:
-        """From a saved voice, or from whoever sits at the keyboard."""
-        return bool(self.voice) or self.how != "voice"
+        """From a saved voice that may do everything, or from whoever sits at the keyboard."""
+        return self.rights == EVERYTHING if self.voice else self.how != "voice"
 
 
 class Voice(Protocol):
-    def say(self, text: str, speed: float, volume: float) -> None: ...
+    """Raises a ConnectionError if the speaker that was chosen for it is away."""
+
+    def say(self, text: str, speed: float, volume: float, anywhere: bool = False) -> None: ...
+    def beep(self, beep: Beep, volume: float) -> None: ...
+    def check(self) -> None: ...
     def hush(self) -> None: ...
 
 
@@ -206,6 +241,7 @@ class Assistant:
         self._library = library
         self._others = others
         self._language = language
+        self._learning = Learning(database)
         self._may_be_called = may_be_called
         self._requests: queue.Queue[Callable[[], None]] = queue.Queue()
         self._stop = threading.Event()
@@ -215,10 +251,15 @@ class Assistant:
         self._heard_at: float | None = None  # when the sentence ended that is being handled
         self._said: Said | None = None  # what it is carrying out
         self._last_action = ""  # of that, or of the last step in a routine
+        self._has_news = False  # whether its reply says more than that it worked
+        self._is_unheard = False  # because the speaker is away
         self._is_asleep = asleep
+        self._is_outdated = False  # because of settings that only count from the start
+        self.starts_again = False  # After run(), whoever built this one must build a new one.
         self._is_sure_who = True  # Whoever woke it with one short word may be someone else.
         self._mode: Mode | None = None
         self._mode_until = 0.0  # when it ends by itself
+        self._explanation = ""  # what the window says about it
         self._state: State | None = None
         self._microphone: Listener | None = None
         self._until_preview = _FIRST_PREVIEW
@@ -226,19 +267,23 @@ class Assistant:
         self._hears_someone = False
         runner.abilities.carry_out = self._take_step
         runner.abilities.think = self._think
+        runner.abilities.can_think = self._can_think
         runner.abilities.will_think = self._will_think
         runner.abilities.speak = self._read_out
         runner.abilities.hush = self._hush
         runner.abilities.hears_someone = lambda: self._hears_someone
         runner.abilities.notify = self.notify
+        runner.abilities.use_settings = self._use_settings
         self.load(commands)
 
     def __enter__(self) -> "Assistant":
         return self
 
     def __exit__(self, *_: object) -> None:
-        """Let go of the language model, which holds a lot of memory, and of everything else."""
+        """Let go of the models, which hold a lot of memory, and of everything else."""
         self.runner.close()
+        if rest := getattr(self._transcribe, "rest", None):
+            rest()
         if self._language:
             self._language.close()
 
@@ -260,6 +305,10 @@ class Assistant:
         return self._may_be_called is not None and self._may_sleep and self.mode != "button"
 
     @property
+    def is_asleep(self) -> bool:
+        return self._is_asleep
+
+    @property
     def level(self) -> float:
         """How loud the microphone is right now, from 0 to 1."""
         microphone = self._microphone
@@ -279,8 +328,23 @@ class Assistant:
 
         self.run_later(talk)
 
-    def request_reload(self, commands: list[Command]) -> None:
-        self.run_later(lambda: self.load(commands))
+    def request_reload(self, commands: list[Command], starts_again: bool = False) -> None:
+        """With `starts_again`, it also does that as soon as it is free."""
+
+        def reload() -> None:
+            self._is_outdated |= starts_again
+            self.load(commands)
+
+        self.run_later(reload)
+
+    def announce(self, message: str) -> None:
+        """Say something that nobody asked for, like a reply."""
+
+        def say() -> None:
+            self._emit(Outcome("done", message))
+            self._say(message, beep=self._beep_for("done", has_news=False))
+
+        self.run_later(say)
 
     def run_later(self, request: Callable[[], None]) -> None:
         """Do something on the assistant's own thread, between two sentences."""
@@ -301,8 +365,10 @@ class Assistant:
         self._saved_voices_only = settings["recognition.mode"] == "voice"
         if self._recognize:
             self._recognize.reload()
+        self._rights = {voice.name: voice.rights for voice in self._database.voices()}
         self._reply_seconds = settings["assistant.reply_seconds"]
         self._speak = settings["voice.enabled"]
+        self._beeps = settings["voice.beeps"]
         self._speed = settings["voice.speed"]
         self._volume = settings["voice.volume"]
         self._matcher.run_score = settings["matcher.run_score"]
@@ -324,7 +390,11 @@ class Assistant:
             self._offer_to_language()
         if self._transcribe:
             self._hear_words = Hearing(
-                self._transcribe, self._name, self._is_command, self._only_lacks_the_name
+                self._transcribe,
+                self._name,
+                self._is_command,
+                self._only_lacks_the_name,
+                self._is_clear_command,
             )
         hint = getattr(self._transcribe, "set_expected_phrases", None)
         if hint:
@@ -345,7 +415,7 @@ class Assistant:
             self._language.offer(self._library.choices(self._own))
 
     def run(self, microphone: Listener, splitter: Splitter) -> None:
-        """Listen until stop() is called or it is told to turn off."""
+        """Listen until stop() is called, or it is told to turn off, or it has to start again."""
         self._microphone = microphone
         if self._is_asleep and self.can_sleep:
             self._fall_asleep()
@@ -363,7 +433,10 @@ class Assistant:
                     # Its own voice or a slow action may have been recorded meanwhile.
                     microphone.clear()
                     splitter.reset()
-                splitter.keep_all = self._mode is not None
+                if self._is_outdated and self._is_free(splitter):
+                    self.starts_again = True
+                    return
+                splitter.keep_all = self._mode is not None or self.runner.captions.is_on
                 try:
                     sound = self._next_sound(microphone)
                 except queue.Empty:
@@ -385,6 +458,17 @@ class Assistant:
             if self.runner.is_timer_running:
                 self.notify("The timer stopped too. It only runs while I'm on.")
             self._set_state(State.STOPPED)
+
+    def _is_free(self, splitter: Splitter) -> bool:
+        """Whether nobody would miss it for a few seconds."""
+        is_in_use = splitter.is_speaking or self._is_attentive() or self.runner.is_busy
+        return not (is_in_use or self._stop.is_set())
+
+    def _use_settings(self, starts_again: bool) -> None:
+        """After an action changed them."""
+        self._is_outdated |= starts_again
+        self.load(self._own)
+        self._emit(SettingsChanged())
 
     def _next_sound(self, microphone: Listener) -> np.ndarray:
         sound = [microphone.frames.get(timeout=_POLL_SECONDS)]
@@ -411,7 +495,7 @@ class Assistant:
         if how == "voice" and attentive and self._by_hand:
             how = "talk"
         started = self._clock() if self._heard_at is None else self._heard_at
-        said = Said(command_text, direct, voice, how, started)
+        said = Said(command_text, direct, voice, how, started, self._rights_of(voice))
         question, self._question = self._question if attentive else None, None
         self._attentive_until = 0.0
         if not words(command_text):
@@ -419,7 +503,7 @@ class Assistant:
                 return None
             outcome = Outcome("asked", "Yes?")
             self._emit(outcome)
-            self._say(outcome.message)
+            self._say(outcome.message, beep=self._beep_for(outcome.kind, has_news=False))
             self._be_attentive()
             return outcome
         if question and (outcome := self._take_answer(said, question, named)):
@@ -452,11 +536,10 @@ class Assistant:
             self._heard_at = None
 
     def _hear_awake(self, audio: np.ndarray) -> bool:
-        if self.mode == "button" and not self._is_attentive() and self._mode is None:
+        attentive, captions = self._is_attentive(), self.runner.captions
+        needs_talk = self.mode == "button" and not attentive and self._mode is None
+        if self._transcribe is None or (needs_talk and not captions.is_on):
             return False
-        if self._transcribe is None:
-            return False
-        attentive = self._is_attentive()
         if self._mode and self._mode.reads_aloud and not attentive:
             return self._hear_while_reading(self._mode, audio)
         voice = ""
@@ -467,8 +550,14 @@ class Assistant:
                 return False
             voice, self._is_sure_who = who.name, True
         self._set_state(State.THINKING)
-        if self._mode and not attentive:
-            return self._hear_in_mode(self._mode, audio, voice)
+        # Somebody who only helps is never typed or written down, but may still give commands.
+        if not attentive and self._rights_of(voice) == EVERYTHING:
+            if self._mode:
+                return self._hear_in_mode(self._mode, audio, voice)
+            if captions.is_on and voice:
+                return self._hear_besides(None, audio, voice, is_command=not needs_talk)
+        if needs_talk:
+            return False
         text = self._hear_words(audio)
         if attentive:
             # The answer began in time; do not let transcription time run the clock out.
@@ -511,6 +600,7 @@ class Assistant:
         self._is_asleep = True
         self._question, self._attentive_until = None, 0.0
         self.runner.stop_ringing()
+        self.runner.captions.end()
         self._end_mode()
         self._rest()
         self._set_state(State.ASLEEP)
@@ -542,7 +632,8 @@ class Assistant:
         command, named = self._name.split_off(text)
         if known := self._in_a_mode.get(normalize(command)):
             self._emit(Heard(text, addressed=True, voice=voice))
-            said = Said(command, True, voice, started=self._heard_at or self._clock())
+            started = self._heard_at or self._clock()
+            said = Said(command, True, voice, started=started, rights=self._rights_of(voice))
             self._perform(said, Match(Decision.RUN, 1.0, command, known))
             return True
         is_command = named and self._find(command, direct=True).decision is Decision.RUN
@@ -551,12 +642,18 @@ class Assistant:
         self._emit(Heard(_HIDDEN if mode.is_private else text, addressed=True, voice=voice))
         return self._give_to_mode(mode, text)
 
-    def _hear_besides(self, mode: Mode, audio: np.ndarray, voice: str) -> bool:
-        """Commands work as usual, and the mode gets everything else."""
+    def _hear_besides(
+        self, mode: Mode | None, audio: np.ndarray, voice: str, is_command: bool = True
+    ) -> bool:
+        """Commands work as usual. The mode and the captions get everything else."""
         text = self._hear_words(audio)
-        if not text:
-            return False
-        return self.handle(text, voice=voice) is not None or self._give_to_mode(mode, text)
+        if text and is_command and self.handle(text, voice=voice) is not None:
+            self.runner.captions.write("")  # Its first words may be there already.
+            return True
+        if getattr(self._transcribe, "knows_filipino", False):
+            text = self._transcribe.written(audio)
+        self.runner.captions.write(text)
+        return bool(text) and mode is not None and self._give_to_mode(mode, text)
 
     def _hear_while_reading(self, mode: Mode, audio: np.ndarray) -> bool:
         """It mostly hears itself, so all it understands is "stop", and anyone may say that."""
@@ -569,19 +666,28 @@ class Assistant:
         try:
             shown = mode.take(text)
         except ActionError as error:
-            self._emit(Outcome("failed", str(error)))
-            self._say(str(error))
+            self._emit(Outcome("failed", _HIDDEN if mode.speaks else str(error)))
+            beep = self._beep_for("failed", has_news=True)
+            self._say(str(error), is_reply=not mode.speaks, beep=beep)
             return True  # The microphone heard that too.
+        if shown and mode.speaks:
+            self._emit(Outcome("done", _HIDDEN))
+            self._say(shown, is_reply=False)
+            return True
         if shown:
             self._emit(Outcome("done", shown))
         return False  # Nothing that was said meanwhile may get lost.
 
     def _follow_mode(self) -> None:
-        """Tell the window if one began or ended."""
-        if self.runner.mode is not self._mode:
+        """Tell the window if one began or ended, or the captions."""
+        if is_other := self.runner.mode is not self._mode:
             self._mode = mode = self.runner.mode
             self._mode_until = self._clock() + mode.patience if mode else 0
-            self._emit(ModeChanged(mode.explanation if mode else ""))
+        parts = self._mode and self._mode.explanation, self.runner.captions.explanation
+        explanation = " ".join(filter(None, parts))
+        if is_other or explanation != self._explanation:
+            self._explanation = explanation
+            self._emit(ModeChanged(explanation))
 
     def _end_mode(self) -> str:
         result = self.runner.end_mode()
@@ -590,6 +696,9 @@ class Assistant:
 
     def _leave_idle_mode(self, splitter: Splitter) -> bool:
         """End a mode that was forgotten, before it types what others say. True if it did."""
+        if self.runner.captions.is_forgotten:
+            self.runner.captions.end()
+            self._follow_mode()
         if self._mode and self._mode.is_over:
             self._end_mode()
             return True
@@ -601,6 +710,9 @@ class Assistant:
         return True
 
     # --- Who and what -------------------------------------------------------------------
+
+    def _rights_of(self, voice: str) -> str:
+        return self._rights.get(voice, EVERYTHING)
 
     def _who_is_speaking(self, audio: np.ndarray, short_answer: bool) -> Recognized:
         """The saved voice. Nobody is accepted if this cannot be checked."""
@@ -623,23 +735,34 @@ class Assistant:
             self._until_preview = _FIRST_PREVIEW
             return
         self._until_preview -= samples
-        if self._until_preview > 0 or not self.live_words or not microphone.frames.empty():
+        if self._until_preview > 0 or not microphone.frames.empty():
             return
         if self._transcribe is None or self._is_asleep:
             return
         if self._mode and (self._mode.is_private or self._mode.reads_aloud):
             return
-        if self.mode == "button" and not self._is_attentive():
-            return
-        audio = splitter.so_far()
+        attentive = self._is_attentive()
+        is_for_home = self.live_words and (self.mode != "button" or attentive)
+        is_typed = self._mode is not None and bool(self._mode.way_to_listen)
+        is_for_class = self.runner.captions.is_on and not attentive and not is_typed
+        audio = splitter.so_far() if is_for_home or is_for_class else None
         if audio is None:
             return
         self._until_preview = _PREVIEW
-        if self._saved_voices_only and not self._who_is_speaking(audio, True).accepted:
+        who = self._who_is_speaking(audio, True) if self._saved_voices_only else Recognized()
+        if self._saved_voices_only and not who.accepted:
             return
         text = getattr(self._transcribe, "preview", self._transcribe)(audio)
-        if text:
+        if text and is_for_home:
             self._emit(Preview(text))
+        if is_for_class and who.is_sure and self._may_be_shown(text, who.name):
+            self.runner.captions.write(text, is_finished=False)
+
+    def _may_be_shown(self, text: str, voice: str) -> bool:
+        """Whether the class may read the beginning of this sentence. Commands are not for them."""
+        if self._rights_of(voice) != EVERYTHING or len(words(text)) < _CAPTION_WORDS:
+            return False
+        return not self._name.split_off(text)[1] and not _is_clear(self._find(text, direct=False))
 
     def _find(self, text: str, direct: bool) -> Match:
         """The command that fits best. What needs its name only wins if it fits clearly better."""
@@ -649,11 +772,26 @@ class Assistant:
         other = self._others.match(text)
         if ready.decision is Decision.RUN and other.score < ready.score + _HOME_ADVANTAGE:
             return ready
-        return max(ready, other, key=lambda match: (_CERTAINTY[match.decision], match.score))
+        best = max(ready, other, key=lambda match: (_CERTAINTY[match.decision], match.score))
+        return best if best.decision is Decision.RUN else self._as_taught(text) or best
+
+    def _as_taught(self, text: str) -> Match | None:
+        """What the user said yes to before, for these very words. Only after the name."""
+        if self._others is None or not (phrase := self._learning.meaning_of(text)):
+            return None
+        meant = max(
+            self._matcher.match(phrase),
+            self._others.match(phrase),
+            key=lambda match: match.score,
+        )
+        return meant if meant.score == 1 else None  # The phrase may be gone by now.
 
     def _is_command(self, text: str) -> bool:
         is_known = self._find(text, direct=True).decision is not Decision.IGNORE
-        return is_known or bool(work_out(text))
+        return is_known or bool(work_out(text) or steps_in(text))
+
+    def _is_clear_command(self, text: str) -> bool:
+        return self._find(text, direct=True).decision is Decision.RUN
 
     def _only_lacks_the_name(self, text: str) -> bool:
         """Whether this is a clear command that does nothing, because nobody said the name."""
@@ -668,21 +806,29 @@ class Assistant:
         Only if the assistant was addressed. In a lecture, it would find a wish in every sixth
         sentence, such as "Draw a heart in the middle of the paper".
         """
-        if direct and (sum_ := self._as_question(text, work_out)):
+        if direct and (sum_ := self._as_a_whole(text, _ANSWER, work_out)):
             return sum_
         match = self._find(text, direct)
-        if not direct or match.decision is Decision.RUN:
+        if not direct:
+            return match
+        # "Set a timer for 5 minutes, then 3 minutes" also looks like a timer for 5 minutes.
+        is_open = match.decision is not Decision.RUN or match.command.action == "timer.start"
+        if is_open and (steps := self._as_a_whole(text, _STEPS, steps_in)):
+            return steps
+        if match.decision is Decision.RUN:
             return match
         self._set_state(State.THINKING)
         if self._language and self._others and (idea := self._language(text)):
             candidates = weigh(idea, [*self._matcher.rank(text), *self._others.rank(text)], text)
             match = decide(candidates, self._others.run_score, self._others.ask_score)
         is_unknown = match.decision is Decision.IGNORE
-        return (is_unknown and self._as_question(text, is_question)) or match
+        return (is_unknown and self._as_a_whole(text, _ANSWER, is_question)) or match
 
-    def _as_question(self, text: str, fits: Callable[[str], object]) -> Match | None:
-        """Sums, and questions about the world, are too many for a list of phrases."""
-        item = self._library.find(*_ANSWER) if self._library else None
+    def _as_a_whole(
+        self, text: str, action: tuple[str, str], fits: Callable[[str], object]
+    ) -> Match | None:
+        """What is too free for a list of phrases: sums, questions, and a timer with steps."""
+        item = self._library.find(*action) if self._library else None
         if item is None or not fits(text):
             return None
         return Match(Decision.RUN, 1.0, text, item.command(item.phrases), value=text)
@@ -691,16 +837,28 @@ class Assistant:
         """Speak on another thread, whether replies are spoken or not: this was asked for."""
         if self._speaker is None:
             raise ActionError("I don't have a voice right now.")
-        if text:
-            self._speaker.say(text, self._speed, self._volume)
+        try:
+            if text:
+                self._speaker.say(text, self._speed, self._volume)
+            else:
+                self._speaker.check()
+        except ConnectionError as error:
+            raise ActionError(f"{error}.") from None
 
     def _hush(self) -> None:
         if self._speaker:
             self._speaker.hush()
 
-    def _think(self, task: str, text: str, tokens: int) -> str:
-        """What the AI model writes, or "" without one. Other threads may use this too."""
-        return (self._language.write(task, text, tokens) if self._language else None) or ""
+    def _think(self, *task: Any) -> str:
+        """What the AI model writes, or "" without one: see LanguageModel.write. Other threads may
+        use this too."""
+        try:
+            return (self._language.write(*task) if self._language else None) or ""
+        except TimeoutError:
+            raise ActionError(STILL_WRITING) from None
+
+    def _can_think(self) -> bool:
+        return self._language is not None and self._language.is_ready
 
     def _will_think(self) -> bool:
         return self._language is not None and self._language.is_getting_ready
@@ -709,7 +867,9 @@ class Assistant:
 
     def _decide(self, said: Said) -> Outcome | None:
         match = self._understand(said.text, said.direct)
-        if not said.direct and not _is_clear(match):
+        if not said.direct and (
+            not _is_clear(match) or (said.voice and self._refusal(said, match))
+        ):
             return None  # Ordinary speech: never interrupt, never save it.
         if match.decision is Decision.IGNORE:
             message = STILL_LOADING if self._will_think() else "Sorry, I don't know that command."
@@ -718,6 +878,8 @@ class Assistant:
             return self._ask(self._ask_for(match.command, missing), said, match)
         if match.decision is Decision.ASK:
             return self._ask(f"Did you mean: {match.phrase}?", said, match)
+        if self._learning.meaning_of(said.text) == match.phrase:
+            self._learning.confirm(said.text, match.phrase)  # Those in use are kept longest.
         question = self._library.question(match.command) if self._library else ""
         return self._ask(question, said, match) if question else self._perform(said, match)
 
@@ -728,10 +890,10 @@ class Assistant:
         self, question: str, said: Said, match: Match, go_on: Callable[[], str] | None = None
     ) -> Outcome:
         """Ask first. A "yes" or what was missing carries it out."""
-        if self._is_refused(said, match):
-            return self._finish("failed", _ONLY_TRUSTED, said, match)
+        if reason := self._refusal(said, match):
+            return self._finish("failed", reason, said, match)
         outcome = self._finish("asked", question, said, match)
-        self._question = _Question(match, go_on)
+        self._question = _Question(match, said, go_on)
         self._by_hand = said.how == "talk"
         self._be_attentive()
         return outcome
@@ -739,6 +901,8 @@ class Assistant:
     def _take_answer(self, said: Said, question: _Question, named: bool) -> Outcome | None:
         """Do what was asked about. None if this was no answer, but a new command."""
         answer, match = _yes_or_no(said.text), question.match
+        if answer is not None:
+            self._learn(question, said, answer)
         if answer is False:
             return self._finish("cancelled", "Okay, never mind.", said, match)
         if missing := _missing(match):
@@ -752,17 +916,37 @@ class Assistant:
             return None
         return self._perform(said, match, question.go_on)
 
-    def _is_refused(self, said: Said, match: Match) -> bool:
-        needs_trust = self._library and match.command and self._library.needs_trust(match.command)
-        return bool(needs_trust) and not said.is_trusted
+    def _learn(self, question: _Question, answer: Said, is_right: bool) -> None:
+        """Remember what was meant, but only from people it knows."""
+        asked, match = question.said, question.match
+        if not question.is_guess or not (asked.is_trusted and answer.is_trusted):
+            return
+        if not is_right:
+            self._learning.reject(asked.text)
+        elif _missing(match) or (self._library and self._library.is_private(match.command)):
+            return
+        elif self._learning.confirm(asked.text, match.phrase):
+            self.notify(f"From now on, “{asked.text.strip()}” means “{match.phrase}”.")
+
+    def _refusal(self, said: Said, match: Match) -> str:
+        """Why this person may not do that, or "" if they may."""
+        if (command := match.command) is None:
+            return ""
+        needs_trust = self._library is not None and self._library.needs_trust(command)
+        if said.voice:
+            return refusal(said.voice, said.rights, command.action, command.target, needs_trust)
+        return _ONLY_TRUSTED if needs_trust and not said.is_trusted else ""
 
     def _perform(self, said: Said, match: Match, go_on: Callable[[], str] | None = None) -> Outcome:
         """Carry out a command, or with `go_on` what somebody just said yes to."""
         command: Command = match.command  # type: ignore[assignment]  # set for RUN and ASK
-        if self._is_refused(said, match):
-            return self._finish("failed", _ONLY_TRUSTED, said, match)
+        if reason := self._refusal(said, match):
+            return self._finish("failed", reason, said, match)
         self._set_state(State.THINKING)
         self._said, self._last_action = said, command.action
+        self._has_news = self._tells(command)
+        mode = self.runner.mode
+        is_secret = mode is not None and mode.speaks and _name_of(command) in _ABOUT_A_MODE
         try:
             reply = go_on() if go_on else self.runner.run(command, match.value)
         except NeedsYes as risk:
@@ -775,7 +959,8 @@ class Assistant:
         finally:
             self._said = None
             self._follow_mode()
-        outcome = self._finish("done", fill_in(command.reply, match.value) or reply, said, match)
+        reply = fill_in(command.reply, match.value) or reply
+        outcome = self._finish("done", reply, said, match, is_secret)
         if self._last_action == "assistant.off":
             self._stop.set()
         elif self._last_action == "assistant.stop":
@@ -784,36 +969,79 @@ class Assistant:
             self._wake_up()
         return outcome
 
-    def _take_step(self, text: str) -> str:
-        """One step of a routine, as text. Only an exact command, and never one that asks."""
+    def _take_step(self, text: str, remember: bool = False) -> str:
+        """One step of a routine, as text. Only an exact command, and never one that asks.
+
+        With `remember`, the history gets it too, as if it had been said on its own.
+        """
         match = self._find(text, direct=True)
         if match.decision is not Decision.RUN or match.command is None or _missing(match):
             raise ActionError(f"I don't know the step “{text}”.")
         if self._library and self._library.question(match.command):
             raise ActionError(f"“{text}” needs a yes, so it can't be a step.")
-        if self._said and self._is_refused(self._said, match):
-            raise ActionError(_ONLY_TRUSTED)
+        if self._said and (reason := self._refusal(self._said, match)):
+            raise ActionError(reason)
         try:
             reply = self.runner.run(match.command, match.value)
         except NeedsYes:
             raise ActionError(f"“{text}” needs a yes, so it can't be a step.") from None
         self._last_action = match.command.action  # It falls asleep after all steps are done.
-        return fill_in(match.command.reply, match.value) or reply
+        self._has_news |= self._tells(match.command)
+        reply = fill_in(match.command.reply, match.value) or reply
+        if remember and self._said:
+            self._database.add_history(
+                text,
+                match.phrase,
+                match.score,
+                "done",
+                voice=self._said.voice,
+                how=self._said.how,
+                action=_name_of(match.command),
+                reply=reply,
+            )
+        return reply
 
     def _remind(self) -> bool:
         """Say what is due now, such as "Time is up!". Returns True if it spoke."""
+        if warning := self.runner.warning():
+            self._emit(Outcome("done", warning))
+            self._say(warning, is_reply=False, anywhere=True)
+            return True
         message = self.runner.reminder()
         if message:
             self._emit(Outcome("reminder", message))
-            self._say(message, is_reply=False)
+            self._say(message, is_reply=False, anywhere=True)
             if self.runner.is_ringing:
                 self._be_attentive()  # "Stop" or "snooze" is enough.
             elif self._is_asleep:
                 self._rest()  # The AI model may have finished what it still had to write.
-        return bool(message)
+            return True
+        lesson = self.runner.lesson()
+        return lesson is not None and self._offer(lesson)
 
-    def _finish(self, kind: str, message: str, said: Said, match: Match) -> Outcome:
+    def _offer(self, lesson: Lesson) -> bool:
+        """Ask whether to do the routine that belongs to a lesson. A "yes" is enough."""
+        match = self._find(lesson.routine, direct=True)
+        if match.decision is not Decision.RUN or match.score < 1:
+            return False  # The routine is gone by now.
+        name = lesson.routine[:1].lower() + lesson.routine[1:]
+        can_ask = not self._is_asleep and self._mode is None
+        how = f"Should I {name}?" if can_ask else f"Say “{self._name.shown}, {name}”."
+        message = f"It is time for {lesson.class_name}. {how}"
+        self._emit(Outcome("reminder", message))
+        self._say(message, is_reply=False, anywhere=True)
+        if can_ask:
+            self._question = _Question(match, Said(lesson.routine, direct=True))
+            self._be_attentive()
+        return True
+
+    def _finish(
+        self, kind: str, message: str, said: Said, match: Match, is_secret: bool = False
+    ) -> Outcome:
+        """Save it and answer. If the message `is_secret`, it is only said aloud."""
         command, heard, phrase, reply = match.command, said.text, match.phrase, message
+        if is_secret:
+            reply = "…"
         if command and self._library and self._library.is_private(command):
             if isinstance(match.value, str):
                 phrase, reply = (text.replace(match.value, "…") for text in (phrase, reply))
@@ -827,25 +1055,58 @@ class Assistant:
             kind,
             voice=said.voice,
             how=said.how,
-            action=f"{command.action} {command.target}".strip() if command else "",
+            action=_name_of(command) if command else "",
             reply=reply,
             seconds=self._clock() - said.started,
         )
-        outcome = Outcome(kind, message, match)
+        outcome = Outcome(kind, _HIDDEN if is_secret else message, match)
         self._emit(outcome)
-        self._say(message)
+        has_news = kind in ("asked", "failed") or (kind == "done" and self._has_news)
+        self._say(message, is_reply=not is_secret, beep=self._beep_for(kind, has_news))
         return outcome
 
-    def _say(self, text: str, is_reply: bool = True) -> None:
-        """Speak, unless replies are switched off. A timer would be useless without a sound."""
-        if not (text and self._speaker and (self._speak or not is_reply)):
+    def _tells(self, command: Command) -> bool:
+        return self._library.tells(command) if self._library else ACTIONS[command.action].tells
+
+    def _beep_for(self, kind: str, has_news: bool) -> Beep | None:
+        """The sound in place of a reply, if the user wants that. News still need words, unless
+        replies are not spoken at all."""
+        if not self._beeps or (has_news and self._speak):
+            return None
+        return _BEEPS.get(kind, Beep.FAILED)
+
+    def _say(
+        self,
+        text: str,
+        is_reply: bool = True,
+        beep: Beep | None = None,
+        anywhere: bool = False,
+    ) -> None:
+        """Speak, unless replies are switched off. A timer would be useless without a sound.
+
+        A reply can be a `beep` instead. What may be heard `anywhere` comes from the default speaker
+        if the chosen one is away.
+        """
+        if not (text and self._speaker) or (is_reply and not (self._speak or beep)):
+            return
+        if self._mode and text == self._mode.being_read:
             return
         self._set_state(State.SPEAKING)
         try:
-            self._speaker.say(text, self._speed, self._volume)
+            if is_reply and beep:
+                self._speaker.beep(beep, self._volume)
+            else:
+                self._speaker.say(text, self._speed, self._volume, anywhere)
+        except ConnectionError as error:
+            self.notify(f"{error}, so my replies are only shown.")
+            self._is_unheard = True
         except Exception as error:  # A missing speaker must not stop the assistant.
             log.exception("Could not speak")
             self._emit(Problem(f"I couldn't play my voice: {error}"))
+        else:
+            if self._is_unheard and not anywhere:
+                self.notify("")
+                self._is_unheard = False
 
     def _be_attentive(self) -> None:
         self._attentive_until = self._clock() + self._reply_seconds
@@ -885,6 +1146,11 @@ class Assistant:
 def _is_clear(match: Match) -> bool:
     """Whether this may run without the name."""
     return match.decision is Decision.RUN and match.score >= _UNADDRESSED_RUN_SCORE
+
+
+def _name_of(command: Command) -> str:
+    """What the history calls it."""
+    return f"{command.action} {command.target}".strip()
 
 
 def _missing(match: Match) -> str:

@@ -9,6 +9,7 @@ import operator
 import re
 from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 
 from voiceassist.actions.errors import ActionError
 from voiceassist.core.dates import find_when
@@ -81,7 +82,15 @@ _TASK = (
     "aloud. Only state what you are sure of. If you are not sure, or if the answer depends on "
     "today's news or on this computer, answer exactly: I don't know."
 )
-_ANSWER_TOKENS = 90  # about 60 words
+# Asked for everything at once, the model claims to know nothing, or makes things up. So it always
+# gives a short answer first, and then only has to write that in another way.
+_REWRITE = (
+    "A teacher asked a question and got a short answer that is right. Write this answer in "
+    "{length}, in plain words that can be read aloud.{wishes} Keep to these facts, and add no "
+    "names, years or numbers."
+)
+_SHORT = "one or two short sentences", 90  # tokens, about 60 words
+_DETAILED = "four to six sentences", 200
 _NO_IDEA = "don't know"
 _ASK_GOOGLE = "I don't know that. Say “search Google for” and your question."
 
@@ -92,25 +101,50 @@ def is_question(text: str) -> bool:
     return len(said) >= _SHORTEST_QUESTION and said[0] in _ASKS
 
 
+def for_level(get: Callable[[str], Any]) -> str:
+    """What to tell the AI model about the students, if the teacher chose a grade."""
+    level = get("answers.level")
+    if level == "anyone":
+        return ""
+    return f" It is for students in {level.capitalize()}, so use words that they know."
+
+
 class Answers:
     def __init__(
         self,
         think: Callable[[str, str, int], str],
-        will_think: Callable[[], bool] = lambda: False,
+        will_think: Callable[[], bool],
+        get: Callable[[str], Any],
     ) -> None:
-        """Both are explained in abilities.py."""
+        """The first two are explained in abilities.py. `get` looks up a setting."""
         self._think = think
         self._will_think = will_think
+        self._get = get
 
-    def answer(self, question: str) -> str:
+    @property
+    def are_detailed(self) -> bool:
+        return self._get("answers.length") == "detailed"
+
+    def answer(self, question: str, is_short: bool = True) -> str:
         if exact := work_out(question):
             return exact
-        thought = " ".join(self._think(_TASK, question, _ANSWER_TOKENS).split())
+        thought = self._ask(_TASK, question, _SHORT[1])
         if not thought and self._will_think():
             raise ActionError(STILL_LOADING)
         if not thought or _NO_IDEA in thought.replace("’", "'"):
             raise ActionError(_ASK_GOOGLE)
+        wishes = for_level(self._get)
+        if own := self._get("answers.instructions"):
+            wishes += f" The teacher also wants this: {own.rstrip('.')}."
+        if wishes or not is_short:
+            length, tokens = _SHORT if is_short else _DETAILED
+            task = _REWRITE.format(length=length, wishes=wishes)
+            text = f"Question: {question}\nShort answer: {thought}"
+            thought = self._ask(task, text, tokens) or thought
         return f"The AI model thinks: {thought}"
+
+    def _ask(self, task: str, text: str, tokens: int) -> str:
+        return " ".join(self._think(task, text, tokens).split())
 
 
 def work_out(said: str, now: datetime | None = None) -> str:

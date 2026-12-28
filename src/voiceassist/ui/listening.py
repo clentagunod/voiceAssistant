@@ -1,9 +1,10 @@
 """A window that listens while it is open, for adding voices and for tests."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QCoreApplication, QEventLoop, Qt
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QWidget
 
 from voiceassist.storage.database import Database
@@ -67,10 +68,21 @@ class ListeningDialog(QDialog):
         super().done(result)
 
 
-def open_paused(dialog: QDialog, engine: Engine) -> None:
-    """Pause the assistant meanwhile, or it would carry out what is said to the dialog."""
+@contextmanager
+def paused(engine: Engine) -> Iterator[None]:
+    """Stop the assistant meanwhile. It goes on afterwards if it was on."""
     was_running, was_asleep = engine.is_running, engine.is_asleep
     engine.stop(wait_seconds=_STOP_SECONDS)
-    dialog.exec()
-    if was_running:
-        engine.start(was_asleep)
+    # Its last signals are still waiting. Until they arrive, it seems to be on.
+    QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+    try:
+        yield
+    finally:
+        if was_running:
+            engine.start(was_asleep)
+
+
+def open_paused(dialog: QDialog, engine: Engine) -> None:
+    """Without the assistant, or it would carry out what is said to the dialog."""
+    with paused(engine):
+        dialog.exec()

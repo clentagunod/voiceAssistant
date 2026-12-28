@@ -14,6 +14,7 @@ from voiceassist.actions.apps import (
     open_app,
     own_number,
 )
+from voiceassist.actions.captions import Captions
 from voiceassist.actions.catalog import ACTIONS, TargetKind
 from voiceassist.actions.computer import Computer
 from voiceassist.actions.desktop import Desktop
@@ -23,9 +24,9 @@ from voiceassist.actions.impress import ImpressController
 from voiceassist.actions.modes import Mode
 from voiceassist.actions.office import office_commands
 from voiceassist.actions.sound import change_volume, mute, set_volume
-from voiceassist.actions.timer import Timer
+from voiceassist.actions.timetable import Lesson
 from voiceassist.core.commands import Command
-from voiceassist.core.numbers import Value, find_duration, find_number, say_duration
+from voiceassist.core.numbers import Value, find_duration, find_number
 from voiceassist.storage.database import Database
 from voiceassist.storage.shelf import Shelf
 
@@ -46,7 +47,6 @@ class ActionRunner:
         self._impress = impress or ImpressController()
         self._may_open = may_open
         self.abilities = Abilities()
-        self._timer = Timer()
         self._computer = Computer(
             database,
             desktop or Desktop(),
@@ -70,9 +70,9 @@ class ActionRunner:
             "presentation.resume": lambda _: self._impress.resume(),
             "presentation.close": lambda _: self._impress.end(),
             "app.open": self._open_app,
-            "timer.start": self._start_timer,
-            "timer.left": lambda _: f"{say_duration(self._seconds_left())} left.",
-            "timer.cancel": self._cancel_timer,
+            "timer.start": lambda seconds: self._computer.timer.start(seconds),
+            "timer.left": lambda _: self._computer.timer.tell(),
+            "timer.cancel": lambda _: self._computer.timer.cancel(),
             "clock.time": lambda _: f"It is {datetime.now():%-I:%M %p}.",
             "clock.date": lambda _: f"Today is {datetime.now():%A, %B %-d, %Y}.",
             "sound.up": lambda _: f"Volume {change_volume(_VOLUME_STEP)} percent.",
@@ -112,6 +112,10 @@ class ActionRunner:
     def end_mode(self) -> str:
         return self._computer.end_mode()
 
+    @property
+    def captions(self) -> Captions:
+        return self._computer.captions
+
     def reload(self) -> None:
         """Use the user's lists as they are now."""
         self._computer.reminders.reload()
@@ -123,7 +127,7 @@ class ActionRunner:
 
     @property
     def is_timer_running(self) -> bool:
-        return self._timer.left is not None
+        return self._computer.timer.is_running
 
     @property
     def is_ringing(self) -> bool:
@@ -135,33 +139,44 @@ class ActionRunner:
 
     def reminder(self) -> str:
         """Something to say without being asked, such as that the time is up."""
-        if self._timer.is_up():
-            return "Time is up!"
         computer = self._computer
-        return computer.reminders.due() or computer.lesson.news() or computer.recorder.news()
+        return (
+            computer.timer.news()
+            or computer.reminders.due()
+            or computer.lesson.errand.news()
+            or computer.quizzes.errand.news()
+            or computer.recorder.news()
+        )
+
+    def lesson(self) -> Lesson | None:
+        """One that begins now and has a routine to offer."""
+        return self._computer.timetable.due()
+
+    def warning(self) -> str:
+        """The same, but nobody has to know it later: that the time is almost up."""
+        return self._computer.timer.warning()
 
     @property
     def is_writing(self) -> bool:
         """Whether the AI model is still needed, although nobody is waiting for it."""
-        return self._computer.lesson.is_busy
+        return self._computer.lesson.errand.is_busy or self._computer.quizzes.errand.is_busy
+
+    @property
+    def is_busy(self) -> bool:
+        """Whether something is going on that would end together with the assistant."""
+        computer = self._computer
+        return (
+            computer.mode is not None
+            or computer.captions.is_on
+            or computer.recorder.is_on
+            or self.is_timer_running
+            or self.is_ringing
+            or self.is_writing
+        )
 
     def _go_to_slide(self, number: int) -> str:
         self._impress.go_to(number)
         return f"Slide {number}."
-
-    def _start_timer(self, seconds: int) -> str:
-        self._timer.start(seconds)
-        return f"The timer is set for {say_duration(seconds)}."
-
-    def _cancel_timer(self, _target: str) -> str:
-        self._seconds_left()
-        self._timer.cancel()
-        return "The timer is off."
-
-    def _seconds_left(self) -> int:
-        if (left := self._timer.left) is None:
-            raise ActionError("No timer is running.")
-        return left
 
     def _open_app(self, target: str) -> str:
         app = self._find_app(target)

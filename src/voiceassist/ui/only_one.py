@@ -8,28 +8,42 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 _ANSWER_MS = 1000
 
 
+def call(what: str, message: bytes = b"\n") -> bool:
+    """Tell the app that runs already. It shows its window for any message with text in it.
+
+    Returns False if there is none. `what` is the same as for OnlyOne.
+    """
+    socket = QLocalSocket()
+    socket.connectToServer(_name(what))
+    if not socket.waitForConnected(_ANSWER_MS):
+        return False
+    socket.write(message)
+    socket.waitForBytesWritten(_ANSWER_MS)
+    socket.disconnectFromServer()
+    return True
+
+
+def _name(what: str) -> str:
+    return f"voiceassist-{hashlib.sha256(what.encode()).hexdigest()[:16]}"
+
+
 class OnlyOne(QObject):
     called = Signal()  # it was started again
 
     def __init__(self, what: str) -> None:
         """`what` is what may be used only once, such as the path of a database."""
         super().__init__()
-        self._name = f"voiceassist-{hashlib.sha256(what.encode()).hexdigest()[:16]}"
+        self._what = what
         self._server = QLocalServer(self)
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self._server.newConnection.connect(self._on_call)
 
     def is_first(self, message: bytes) -> bool:
-        """If not, tell the first one. It shows its window for any message with text in it."""
-        socket = QLocalSocket()
-        socket.connectToServer(self._name)
-        if socket.waitForConnected(_ANSWER_MS):
-            socket.write(message or b"\n")
-            socket.waitForBytesWritten(_ANSWER_MS)
-            socket.disconnectFromServer()
+        """If not, tell the first one; see call()."""
+        if call(self._what, message or b"\n"):
             return False
-        QLocalServer.removeServer(self._name)  # left behind by a crash
-        self._server.listen(self._name)
+        QLocalServer.removeServer(_name(self._what))  # left behind by a crash
+        self._server.listen(_name(self._what))
         return True
 
     def close(self) -> None:

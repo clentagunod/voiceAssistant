@@ -26,6 +26,7 @@ STATE_HEARING = "#10aaa2"
 STATE_WORKING = "#d98a0b"
 STATE_SPEAKING = "#2f6fde"
 STATE_PROBLEM = "#c43c3c"
+ALMOST_OVER = "#f5b942"  # Amber that is bright enough on navy.
 CIRCLE_RIM = "#7d8dab"
 
 STYLE = f"""
@@ -49,14 +50,21 @@ QToolTip {{ background: {INK}; color: white; border: none; padding: 6px 8px; }}
 
 #title {{ font-size: 22px; font-weight: 600; }}
 #muted {{ color: {MUTED}; }}
+#good {{ color: {ACCENT}; font-weight: 600; }}
 #error {{ color: {DANGER}; }}
 #section {{ font-size: 15px; font-weight: 600; padding-top: 10px; }}
 #headline {{ font-size: 26px; font-weight: 600; }}
 #detail {{ font-size: 16px; color: {MUTED}; }}
 
+#card {{ background: {CARD}; border: 1px solid {LINE}; border-radius: 6px; }}
+#cardTitle {{ font-weight: 600; }}
+
 #board {{ background: {NAVY}; border: 2px solid {CIRCLE_RIM}; }}
 #boardTitle {{ color: {ON_NAVY}; }}
 #boardText {{ color: white; font-weight: 600; }}
+#boardAlmostOver {{ color: {ALMOST_OVER}; font-weight: 600; }}
+#boardOver {{ background: {DANGER}; border: 2px solid white; }}
+#boardOver QLabel {{ color: white; }}
 
 QPushButton {{
     background: {CARD}; border: 1px solid {LINE}; border-radius: 6px; padding: 8px 16px;
@@ -81,12 +89,12 @@ QLineEdit, QPlainTextEdit {{
 QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
 QLineEdit:disabled {{ background: {PAGE}; color: {DISABLED}; }}
 /* Drawn by Fusion with the palette below: styled borders would remove their arrows. */
-QComboBox, QSpinBox, QDoubleSpinBox {{ min-height: 32px; }}
-QComboBox QLineEdit, QSpinBox QLineEdit, QDoubleSpinBox QLineEdit {{ border: none; padding: 0; }}
+QComboBox, QAbstractSpinBox {{ min-height: 32px; }}
+QComboBox QLineEdit, QAbstractSpinBox QLineEdit {{ border: none; padding: 0; }}
 
 QTabWidget::pane {{ border: none; border-top: 1px solid {LINE}; }}
 QTabBar::tab {{
-    color: {MUTED}; background: transparent; padding: 9px 14px; font-weight: 600;
+    color: {MUTED}; background: transparent; padding: 9px 10px; font-weight: 600;
     border: none; border-bottom: 3px solid transparent;
 }}
 QTabBar::tab:hover {{ color: {INK}; }}
@@ -102,6 +110,9 @@ QTableView::item {{ padding: 6px 2px; }}
 QHeaderView::section {{
     background: {CARD}; color: {MUTED}; border: none; border-bottom: 1px solid {LINE};
     padding: 8px; font-weight: 600;
+}}
+QTableCornerButton::section {{
+    background: {CARD}; border: none; border-bottom: 1px solid {LINE};
 }}
 QMenu {{ background: {CARD}; border: 1px solid {LINE}; padding: 6px 0; }}
 QMenu::item {{ padding: 8px 24px; }}

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from voiceassist.actions.office import OfficeCommand
+from voiceassist.actions.slides import SlideText
 from voiceassist.system import is_same_file, run_tool, wait_for
 
 _PIPE = "voiceassist"
@@ -34,6 +35,9 @@ _SAVE = ".uno:Save"
 # For example for the password of a file, or whether to repair a damaged one.
 _NO_ANSWER = "LibreOffice isn't answering. It may be asking you something."
 _NOT_OPENED = "LibreOffice couldn't open that file."  # Never with its name, which may be private.
+_NO_PRESENTATION = "No presentation is open in LibreOffice."
+_TITLE_SHAPE = "com.sun.star.presentation.TitleTextShape"
+_NOTES_SHAPE = "com.sun.star.presentation.NotesShape"
 
 _turn = threading.Lock()  # UNO for Python can crash when two threads use it at the same time.
 
@@ -241,6 +245,48 @@ class ImpressController:
         except Exception as error:
             raise ImpressError("I can't read that in LibreOffice.") from error
 
+    def slides(self) -> tuple[int, list[SlideText]]:
+        """The index of the slide that is shown, and what is written on all of them."""
+
+        def read(show: Any) -> tuple[int, list[SlideText]]:
+            pages = [show.getSlideByIndex(i) for i in range(show.getSlideCount())]
+            return show.getCurrentSlideIndex(), [_read_slide(page) for page in pages]
+
+        return self._control(read)
+
+    def slide(self, is_next: bool) -> SlideText | None:
+        """What is written on the slide that is shown, or on the next one that is not hidden. None
+        if there is no such slide."""
+
+        def read(show: Any) -> SlideText | None:
+            index = show.getNextSlideIndex() if is_next else show.getCurrentSlideIndex()
+            return _read_slide(show.getSlideByIndex(index)) if index >= 0 else None
+
+        return self._control(read)
+
+    @_within(_ANSWER_SECONDS)
+    def presentation(self) -> list[tuple[int, SlideText]]:
+        """The number of each slide that is not hidden, and what is written on it. It takes the
+        presentation that is shown, or else the one in use, or else the only one."""
+        desktop = self._desktop(start=_is_office_open())
+        if desktop is None:
+            raise ImpressError(_NO_PRESENTATION)
+        try:
+            opened = [d for d in self._documents(desktop) if _is_presentation(d)]
+            current = desktop.getCurrentComponent()
+            document = self._presented(desktop) or next((d for d in opened if d == current), None)
+            if document is None and len(opened) > 1:
+                raise ImpressError("Several presentations are open. Click on the one you mean.")
+            if document is None and not opened:
+                raise ImpressError(_NO_PRESENTATION)
+            pages = (document or opened[0]).getDrawPages()
+            slides = enumerate((pages.getByIndex(i) for i in range(pages.getCount())), start=1)
+            return [(number, _read_slide(page)) for number, page in slides if page.Visible]
+        except ImpressError:
+            raise
+        except Exception as error:
+            raise ImpressError("I can't read the slides in LibreOffice.") from error
+
     @_within(_ANSWER_SECONDS)
     def titles(self, path: Path | None, end_show: bool) -> list[str]:
         """What the windows with this file are called, or without a path, those with the file that
@@ -383,6 +429,10 @@ class ImpressController:
         return None
 
 
+def _is_presentation(document: Any) -> bool:
+    return document.supportsService("com.sun.star.presentation.PresentationDocument")
+
+
 def _slide_text(page: Any) -> str:
     """Everything that is written on a slide, from top to bottom."""
     shapes = [page.getByIndex(i) for i in range(page.getCount())]
@@ -392,6 +442,16 @@ def _slide_text(page: Any) -> str:
         for shape in shapes
     ]
     return "\n".join(filter(None, texts))
+
+
+def _read_slide(page: Any) -> SlideText:
+    title = _text_of_shape(page, _TITLE_SHAPE)
+    return SlideText(title, _slide_text(page), _text_of_shape(page.getNotesPage(), _NOTES_SHAPE))
+
+
+def _text_of_shape(page: Any, kind: str) -> str:
+    shapes = (page.getByIndex(i) for i in range(page.getCount()))
+    return next((shape.String for shape in shapes if shape.getShapeType() == kind), "")
 
 
 def _too_few(slides: int, where: str) -> str:

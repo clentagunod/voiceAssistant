@@ -5,12 +5,13 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 
 from conftest import FakeMicrophone, frames
-from test_recognition import CLENT, JONAH, save, sounds_like
+from test_recognition import CLENT, JONAH, REFERENCE, save, sounds_like
 from voiceassist import runtime
 from voiceassist.audio.enroll import SENTENCES
+from voiceassist.core.recognition import VoiceCheck
 from voiceassist.runtime import MicrophoneError
 from voiceassist.ui import engine as engine_module
 from voiceassist.ui import voices as voices_module
@@ -105,16 +106,124 @@ def test_switching_voices_works_at_once(page, database):
     assert not panel.test.isEnabled()
 
 
-def test_deleting_asks_first(page, database, qtbot, monkeypatch):
+@pytest.fixture
+def asked(monkeypatch):
+    """The questions before deleting. Set .answer to what is pressed."""
+
+    class Questions(list):
+        answer = True
+
+        def __call__(self, _parent, question, _action):
+            self.append(question)
+            return self.answer
+
+    questions = Questions()
+    monkeypatch.setattr(voices_module, "confirm", questions)
+    return questions
+
+
+def click_delete(qtbot, page):
+    qtbot.mouseClick(page.voices.delete, Qt.MouseButton.LeftButton)
+
+
+def click_tick_box(qtbot, page, row):
+    voices = page.voices.list
+    place = voices.visualItemRect(voices.item(row))
+    before = voices.item(row).checkState()
+    for x in range(4, 40, 4):
+        spot = QPoint(place.left() + x, place.center().y())
+        qtbot.mouseClick(voices.viewport(), Qt.MouseButton.LeftButton, pos=spot)
+        if voices.item(row).checkState() is not before:
+            return
+    pytest.fail("The tick box was not found")
+
+
+def names(database):
+    return [voice.name for voice in database.voices()]
+
+
+def test_deleting_needs_no_click_on_the_name_and_asks_first(page, database, qtbot, asked):
     save(database, "Clent", CLENT)
     page.refresh()
-    assert not page.voices.delete.isEnabled()
-    page.voices.list.setCurrentRow(0)
     for answer, left in ((False, ["Clent"]), (True, [])):
-        monkeypatch.setattr(voices_module, "confirm", lambda *_, answer=answer: answer)
-        qtbot.mouseClick(page.voices.delete, Qt.MouseButton.LeftButton)
-        assert [v.name for v in database.voices()] == left
+        asked.answer = answer
+        click_delete(qtbot, page)
+        assert names(database) == left
+    assert asked == ["Delete the voice “Clent”?"] * 2
+    assert not page.voices.list.isVisible() and not page.voices.delete.isVisible()
+    assert page.voices.message.text().startswith("No voice is saved yet.")
+
+
+def test_ticking_a_voice_keeps_it_chosen(page, database, qtbot, asked):
+    save(database, "Clent", CLENT)
+    save(database, "Jonah", JONAH)
+    page.refresh()
+    click_tick_box(qtbot, page, row=1)
+    assert [v.enabled for v in database.voices()] == [True, False]
+    click_delete(qtbot, page)
+    assert asked == ["Delete the voice “Jonah”?"]
+    assert names(database) == ["Clent"]
+
+
+def test_deleting_the_last_active_voice_warns_first(page, database, qtbot, asked):
+    save(database, "Clent", CLENT)
+    save(database, "Jonah", JONAH)
+    choose(page, "Voice Recognition")
+    click_delete(qtbot, page)
+    assert "nobody" not in asked[-1]  # Jonah is still there
+    click_delete(qtbot, page)
+    assert "“Jonah”" in asked[-1] and "nobody can give commands" in asked[-1]
+    assert database.get("recognition.mode") == "voice"  # never let everyone in by itself
+    message = page.voices.message
+    assert message.text() == "Nobody can give commands now. Add a voice, or choose General."
+    assert message.objectName() == "error"
+
+
+def test_only_switched_off_voices_are_left(page, database, qtbot, asked):
+    save(database, "Clent", CLENT)
+    save(database, "Jonah", JONAH, enabled=False)
+    page.refresh()
+    click_delete(qtbot, page)
+    assert page.voices.message.text().startswith("No saved voice is switched on.")
+
+
+def test_a_deleted_voice_is_ignored_at_once(
+    page, database, qtbot, asked, make_assistant, commands, monkeypatch
+):
+    save(database, "Clent", CLENT)
+    save(database, "Jonah", JONAH)
+    choose(page, "Voice Recognition")
+    a = make_assistant(
+        recognize=VoiceCheck(database, lambda heard: heard, REFERENCE),
+        transcribe=lambda _: "next slide",
+    )
+    engine = page.voices._engine
+    monkeypatch.setattr(engine, "_assistant", a)
+    monkeypatch.setattr(page.voices, "_on_change", lambda: engine.reload(commands))
+    assert a._hear(sounds_like(CLENT)) and a._hear(sounds_like(JONAH))
+    page.voices.list.setCurrentRow(1)
+    click_delete(qtbot, page)
+    a._run_requests()
+    assert not a._hear(sounds_like(JONAH))
+    assert a._hear(sounds_like(CLENT))
+    assert a.test.runner.ran == ["presentation.next"] * 3
+
+
+def test_a_voice_deleted_in_the_terminal_leaves_the_list(page, database, qtbot, asked):
+    save(database, "Clent", CLENT)
+    page.refresh()
+    database.delete_voice("Clent")
+    click_delete(qtbot, page)
     assert not page.voices.list.isVisible()
+
+
+def test_voices_can_be_deleted_without_the_download(page, database, qtbot, asked, monkeypatch):
+    monkeypatch.setattr("voiceassist.ui.downloads.missing_models", lambda *_: ["x"])
+    save(database, "Clent", CLENT)
+    page.refresh()
+    assert page.voices.delete.isVisible() and not page.voices.add.isVisible()
+    click_delete(qtbot, page)
+    assert names(database) == []
 
 
 def test_the_download_is_offered_first(page, qtbot, monkeypatch):
@@ -123,7 +232,7 @@ def test_the_download_is_offered_first(page, qtbot, monkeypatch):
     assert page.voices.download.isVisible() and not page.voices.add.isVisible()
     asked = []
     monkeypatch.setattr(
-        engine_module, "download_models", lambda _folder, _progress, extra: asked.append(extra)
+        engine_module, "download_models", lambda _folder, *parts, **_: asked.extend(parts)
     )
     with qtbot.waitSignal(page.voices.download.downloader.done):
         qtbot.mouseClick(page.voices.download.button, Qt.MouseButton.LeftButton)
@@ -204,7 +313,7 @@ def test_voices_in_the_terminal(run, microphone):
 def test_the_terminal_says_whether_the_name_is_needed(run, database, monkeypatch, mode, hint):
     save(database, "Clent", CLENT)
     database.set("recognition.mode", mode)
-    assistant = contextlib.nullcontext(SimpleNamespace())
+    assistant = contextlib.nullcontext(SimpleNamespace(starts_again=False))
     monkeypatch.setattr(runtime, "build_assistant", lambda *_, **__: assistant)
     monkeypatch.setattr(runtime, "listen", lambda *_: None)
     assert f"Listening. {hint}" in run("run")[1]

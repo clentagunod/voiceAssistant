@@ -1,17 +1,16 @@
 """Microphone input, split into spoken sentences."""
 
 import contextlib
-import json
-import os
 import queue
 from collections import deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import sounddevice
 from faster_whisper.vad import get_vad_model
 
+from voiceassist.audio.pipewire import stream_to
 from voiceassist.audio.transcriber import SAMPLE_RATE
 
 FRAME = 512  # samples, 32 ms: the size the speech detector expects
@@ -54,10 +53,14 @@ class SentenceSplitter:
     """Collects sound while someone speaks and returns the sentence after a pause.
 
     Of long speech only the end is kept, unless `keep_all` is set. Then it arrives in parts.
+    What is less loud than `softest` is taken for people in the background; see loudness().
     """
 
-    def __init__(self, detect: Callable[[np.ndarray], np.ndarray], pause_ms: int) -> None:
+    def __init__(
+        self, detect: Callable[[np.ndarray], np.ndarray], pause_ms: int, softest: float = 0
+    ) -> None:
         self._detect = detect
+        self._softest = softest
         self.keep_all = False
         self._pause_frames = max(1, round(pause_ms * SAMPLE_RATE / 1000 / FRAME))
         self.reset()
@@ -88,6 +91,8 @@ class SentenceSplitter:
 
     def _add(self, frame: np.ndarray, probability: float) -> np.ndarray | None:
         self._frames.append(frame)
+        if self._softest and probability >= _SPEECH_END and loudness(frame) < self._softest:
+            probability = 0.0
         if not self._speaking:
             if probability >= _SPEECH_START:
                 self._speaking = True
@@ -124,19 +129,6 @@ def loudness(samples: np.ndarray) -> float:
     return float(np.clip((decibels - _QUIET_DB) / (_LOUD_DB - _QUIET_DB), 0, 1))
 
 
-@contextlib.contextmanager
-def _pipewire_options(options: dict[str, Any]) -> Iterator[None]:
-    """PipeWire reads these while a stream is being opened."""
-    before = os.environ.get("PIPEWIRE_ALSA")
-    os.environ["PIPEWIRE_ALSA"] = json.dumps(options)
-    try:
-        yield
-    finally:
-        del os.environ["PIPEWIRE_ALSA"]
-        if before is not None:
-            os.environ["PIPEWIRE_ALSA"] = before
-
-
 class Microphone:
     """Delivers the sound through a queue, 64 ms at a time. Use it as a context manager.
 
@@ -149,8 +141,7 @@ class Microphone:
         # About 30 s of room, so audio spoken while Whisper is busy is not lost.
         self.frames: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
         self._newest = np.zeros(0, np.float32)
-        options = {"target.object": node, "node.dont-reconnect": only_this}
-        with _pipewire_options(options) if node else contextlib.nullcontext():
+        with stream_to(node, only_this):
             self._stream = sounddevice.InputStream(
                 samplerate=SAMPLE_RATE,
                 blocksize=_BLOCK,

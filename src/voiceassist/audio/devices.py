@@ -4,13 +4,12 @@ import contextlib
 import queue
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
 
 import numpy as np
 import sounddevice
 
 from voiceassist.audio.bluetooth import HeadsetMode, connect, is_address, paired_headsets
-from voiceassist.audio.pipewire import default_source, is_here, items, sources
+from voiceassist.audio.pipewire import DeviceChoice, default_source, is_here, items, sources
 from voiceassist.audio.recorder import Microphone, list_microphones
 
 # How a choice is saved. Anything else is a device name from an older version of this app.
@@ -19,28 +18,21 @@ _BLUETOOTH = "bluetooth:"
 _LOOK_SECONDS = 5
 
 
-@dataclass(frozen=True)
-class MicrophoneChoice:
-    key: str  # what the setting is set to
-    name: str
-    is_here: bool = True
-
-
-def microphone_choices() -> list[MicrophoneChoice]:
+def microphone_choices() -> list[DeviceChoice]:
     """What can be chosen now, including paired headsets that are switched off."""
     found = items()
     here = sources(found)
     if not here:  # No PipeWire: use the names of the older sound system.
         return [
-            MicrophoneChoice("", "System default"),
-            *(MicrophoneChoice(name, name) for name in list_microphones()),
+            DeviceChoice("", "System default"),
+            *(DeviceChoice(name, name) for name in list_microphones()),
         ]
     default = next((s.name for s in here if s.node == default_source(found)), "")
     return [
-        MicrophoneChoice("", f"System default ({default})" if default else "System default"),
-        *(MicrophoneChoice(_SOURCE + s.node, s.name) for s in here if not s.address),
+        DeviceChoice("", f"System default ({default})" if default else "System default"),
+        *(DeviceChoice(_SOURCE + s.node, s.name) for s in here if not s.address),
         *(
-            MicrophoneChoice(
+            DeviceChoice(
                 _BLUETOOTH + headset.address, f"{headset.name} (Bluetooth)", headset.connected
             )
             for headset in paired_headsets()

@@ -125,7 +125,7 @@ SaveAsTemplate	Save as a template		use this design again later
 ExportToPDF	Export as a PDF with settings	export as pdf|save as pdf|save it as a pdf
 ExportDirectToPDF	Export as a PDF right away	export directly as pdf|quick pdf export	turn this into a pdf|a pdf version please|make a pdf
 ExportTo	Export as another file type	export the file	turn the slide into a picture file|another file format
-!Print	Print	print this|print the slides|print the file	a printout please|hard copy|send it to the printer|i need this on paper
+!Print	Print	print this|print the slides|print the file|print the document|print the worksheet|print the quiz	a printout please|hard copy|send it to the printer|i need this on paper
 !PrintDefault	Print right away with the usual settings	print directly|quick print
 PrinterSetup	Change the printer settings	printer settings|choose the printer	use another printer
 SetDocumentProperties	Show the file's properties	file properties|document properties	information about this file

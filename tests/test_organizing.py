@@ -501,6 +501,22 @@ def test_an_alarm_is_said_aloud_and_stop_is_enough(assistant, database):
     assert not assistant._remind()
 
 
+def test_ten_more_minutes_is_for_the_alarm_the_timer_or_the_last_reminder(assistant, database):
+    computer = assistant.runner._computer
+    wall = Hands()
+    computer.reminders = Reminders(Shelf(database, REMINDERS, Reminder), wall)
+    assert ask(assistant, "Ten more minutes") == ("failed", "No timer is running.")
+    computer.reminders.do("alarm", "in 5 minutes")
+    wall.move(minutes=5)
+    assert assistant._remind() and assistant.runner.is_ringing
+    ask(assistant, "Set a timer for 5 minutes")
+    again = ("done", "I'll remind you again today at 10:15 AM.")
+    assert ask(assistant, "Ten more minutes") == again and not assistant.runner.is_ringing
+    assert ask(assistant, "Ten more minutes") == ("done", "15 minutes left.")
+    ask(assistant, "Cancel the timer")
+    assert ask(assistant, "Ten more minutes") == again
+
+
 def test_going_to_sleep_silences_an_alarm(assistant, database):
     computer = assistant.runner._computer
     wall = Hands()

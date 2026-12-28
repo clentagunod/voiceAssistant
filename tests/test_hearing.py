@@ -11,7 +11,9 @@ from voiceassist.core.assistant import Assistant
 from voiceassist.core.hearing import Hearing, Name
 from voiceassist.core.matcher import Decision, Matcher
 
-RECORDINGS = sorted((PROJECT_ROOT / "tests" / "recordings").glob("*.opus"))
+FOLDER = PROJECT_ROOT / "tests" / "recordings"
+RECORDINGS = sorted(FOLDER.glob("talk_*.opus"))
+FILIPINO = sorted(FOLDER.glob("filipino_*.opus"))
 
 
 @pytest.fixture
@@ -135,6 +137,71 @@ def test_too_few_words_for_the_time_were_made_up(name):
     assert hear(name, "Ana, go back.", seconds=4)[0] == "Ana, go back."
 
 
+class Unsure:
+    """Writes down the name, but isn't sure that anybody said it."""
+
+    def __init__(self, text, certainty):
+        self.text, self.certainty = text, certainty
+
+    def __call__(self, _audio):
+        return self.text
+
+
+@pytest.mark.parametrize(
+    ("text", "certainty", "is_heard"),
+    [
+        ("Ana Sindac Nahareng.", -0.9, False),  # Filipino, read by a model for English
+        ("Ana.", -0.9, False),
+        ("My name is Ana, and I teach.", -0.65, False),
+        ("Ana, make it heavier.", -0.5, True),  # free wording, for the AI model
+        ("Ana, next slide.", -0.9, True),  # Nobody says this by chance.
+        ("Plants need water.", -0.9, True),
+    ],
+)
+@pytest.mark.parametrize("is_called", [False, True])
+def test_a_guessed_name_is_no_call(name, text, certainty, is_heard, is_called):
+    ears = Unsure(text, certainty)
+    hearing = Hearing(ears, name, lambda _: False, is_clear=lambda t: t == "next slide.")
+    heard = hearing(np.zeros(2 * SAMPLE_RATE, np.float32), is_called)
+    assert heard == (text if is_heard else "")
+
+
+# --- Filipino -------------------------------------------------------------------------------
+
+
+class Bilingual:
+    """Hears one sentence in English and in Filipino, as Large Turbo does."""
+
+    def __init__(self, english, filipino, knows=True):
+        self.english, self.said, self.knows_filipino, self.asked = english, filipino, knows, 0
+
+    def __call__(self, _audio):
+        return self.english
+
+    def filipino(self, _audio):
+        self.asked += 1
+        return self.said
+
+
+@pytest.mark.parametrize(
+    ("english", "filipino", "knows", "text", "asked"),
+    [
+        ("Anna, sue soon odd nah slide.", "Ana, susunod na slide.", True, "filipino", 1),
+        ("Sue soon odd nah slide.", "Susunod na slide.", True, "filipino", 1),
+        ("Ana, next slide.", "Ana, susunod na slide.", True, "english", 0),  # clear already
+        ("Good morning class.", "Magandang umaga sa inyo.", True, "english", 1),  # no command
+        ("Good morning class.", "", True, "english", 1),  # not Filipino
+        ("Sue soon odd nah slide.", "Susunod na slide.", False, "english", 0),  # another model
+    ],
+)
+def test_own_filipino_phrases_get_a_look_of_their_own(name, english, filipino, knows, text, asked):
+    ears = Bilingual(english, filipino, knows)
+    clear = {"next slide.", "susunod na slide."}
+    hearing = Hearing(ears, name, lambda _: False, is_clear=lambda t: t.lower() in clear)
+    heard = hearing(np.zeros(2 * SAMPLE_RATE, np.float32))
+    assert heard == {"english": english, "filipino": filipino}[text] and ears.asked == asked
+
+
 # --- Real recordings ------------------------------------------------------------------------
 
 
@@ -153,9 +220,7 @@ def transcriber():
 
 # As a hint, this makes Whisper write commands that nobody gave. How often that happens depends on
 # every single phrase, so the recordings are also played with the ones that are known to do it.
-MISLEADING = (
-    (PROJECT_ROOT / "tests" / "recordings" / "misleading_phrases.txt").read_text().splitlines()
-)
+MISLEADING = (FOLDER / "misleading_phrases.txt").read_text().splitlines()
 
 
 @pytest.fixture
@@ -174,7 +239,7 @@ def assistant(database, commands, embedder, transcriber):
 
 @pytest.mark.models
 @pytest.mark.parametrize("hint", ["usual", "misleading"])
-@pytest.mark.parametrize("path", RECORDINGS, ids=lambda path: path.stem)
+@pytest.mark.parametrize("path", [*RECORDINGS, *FILIPINO], ids=lambda path: path.stem)
 def test_people_who_talk_set_nothing_off(assistant, transcriber, path, hint):
     if hint == "misleading":
         transcriber.set_expected_phrases("Ana", MISLEADING)
@@ -185,11 +250,14 @@ def test_people_who_talk_set_nothing_off(assistant, transcriber, path, hint):
 
 
 @pytest.mark.models
-def test_these_recordings_are_hard(assistant, transcriber):
-    """If expecting commands fools nobody any more, the test above proves nothing."""
+def test_these_recordings_are_hard(assistant, transcriber, monkeypatch):
+    """If they fool nobody any more, the test above proves nothing."""
     transcriber.set_expected_phrases("Ana", MISLEADING)
     fooled = 0
     for path in RECORDINGS[:4]:
         command, named = assistant._name.split_off(transcriber.expecting(read(path)))
         fooled += named and assistant._find(command, True).decision is Decision.RUN
     assert fooled >= 3
+    monkeypatch.setattr("voiceassist.core.hearing._CERTAIN", -5)  # It believes every name.
+    heard = [assistant._hear_words(read(path)) for path in FILIPINO]
+    assert sum(assistant._name.split_off(text)[1] for text in heard) >= 3

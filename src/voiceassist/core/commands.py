@@ -1,9 +1,7 @@
 """The user's own commands: which phrases do what, and what to reply."""
 
 import json
-import os
 import re
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +11,7 @@ from voiceassist.actions.catalog import ACTIONS, TargetKind
 from voiceassist.actions.computer_list import computer_commands
 from voiceassist.actions.office import office_commands
 from voiceassist.core.numbers import DURATION, NUMBER, find_slot, slot_of
+from voiceassist.system import write_whole
 
 _APP_PATTERN = re.compile(r"[\w.+:-]{1,200}")
 _MAX_FILE_BYTES = 1_000_000
@@ -74,20 +73,10 @@ def load_commands(path: Path) -> list[Command]:
 
 
 def save_commands(path: Path, commands: Sequence[Command]) -> None:
-    """Check them, then replace the file in one step so a crash cannot leave half a list."""
+    """Check them, then replace the file."""
     data = {"commands": [command.to_dict() for command in commands]}
     parse_commands(data)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as file:
-            file.write(text)
-        os.chmod(temporary, 0o644)
-        os.replace(temporary, path)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
+    write_whole(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def parse_commands(data: Any) -> list[Command]:

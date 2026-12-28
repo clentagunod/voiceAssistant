@@ -5,6 +5,7 @@ import io
 import tarfile
 import time
 import zipfile
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -28,8 +29,10 @@ class FakeWhisper:
     broken = ""
     started: list = []
 
-    def __init__(self, _folder, _seconds, device, compute_type, **_):
-        self.device = device
+    model = SimpleNamespace(is_multilingual=False)
+
+    def __init__(self, _folder, seconds, device, compute_type, **_):
+        self.device, self.seconds = device, seconds
         self.started.append((device, compute_type))
 
     def transcribe(self, _audio, **_):
@@ -181,7 +184,7 @@ def offer(tmp_path, monkeypatch):
         source.write_bytes(content)
         checksum = checksum or hashlib.sha256(content).hexdigest()
         file = ModelFile("tool/v1", source.as_uri(), len(content), checksum, archive=kind)
-        monkeypatch.setitem(models.EXTRA_FILES, "tool", (file,))
+        monkeypatch.setitem(models.PARTS, "tool", (file,))
         return tmp_path / "models"
 
     return make
@@ -191,7 +194,7 @@ def offer(tmp_path, monkeypatch):
 def test_archives_are_unpacked_into_their_own_folder(offer, content, kind):
     folder = offer(content, kind)
     assert len(missing_models(folder, "tool")) == 1
-    download_models(folder, extra="tool")
+    download_models(folder, "tool")
     assert missing_models(folder, "tool") == []
     assert (folder / "tool" / "v1" / "lib" / "library.so").read_text() == "code"
     assert [p.name for p in (folder / "tool").iterdir()] == ["v1"]  # nothing left lying around
@@ -201,7 +204,7 @@ def test_archives_are_unpacked_into_their_own_folder(offer, content, kind):
 def test_a_tampered_archive_is_never_unpacked(offer):
     folder = offer(zipped(), "zip", checksum="0" * 64)
     with pytest.raises(ModelError, match="damaged"):
-        download_models(folder, extra="tool")
+        download_models(folder, "tool")
     assert list((folder / "tool").iterdir()) == []
 
 

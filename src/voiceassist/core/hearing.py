@@ -10,6 +10,13 @@ anything first, and gets a second look only if the name may be missing:
 - While asleep, a small model has already heard the name; see audio/wake.py. Only then a second
   look may turn a word or two, such as "Oh no", into the name alone.
 Both must agree on the rest of the words.
+
+Even the name alone is something to expect. In two hours of Filipino, the model for English wrote it
+about 20 times for sounds such as "ang". But then it was mostly guessing, so it needs to be surer
+about a name without a clear command after it. Two or three of these still get through.
+
+Everything is read as English first. What is no clear command then, but sounds like Filipino, is
+read as Filipino, and that counts if it is a clear command: one of the user's own phrases.
 """
 
 import re
@@ -26,6 +33,10 @@ _NAME_WORDS = 3  # a misheard name can become "and I'll" or "oh no"
 _NAME_ALONE_WORDS = 2
 _LIKE_THE_NAME = 66
 _SAME_WORDS = 80
+# Small was surer than this about 824 of 825 real calls, also with people talking 5 dB softer than
+# the caller, but not about 66 of 75 names that it made up. This number moves by 0.2 with changes of
+# the sound that nobody can hear, so test another limit with several versions of each recording.
+_CERTAIN = -0.6
 # Slower speech does not exist. Text with fewer words than this was made up.
 _PATIENCE_SECONDS = 2.0
 _SECONDS_PER_WORD = 0.9
@@ -72,8 +83,9 @@ class Name:
 
 
 class Hearing:
-    """Writes down what was said. `fits` tells whether some words are a known command, and
-    `needs_name` whether they are one that does nothing without the name."""
+    """Writes down what was said. `fits` tells whether some words are a known command, `is_clear`
+    whether there is no doubt about it, and `needs_name` whether they are one that does nothing
+    without the name."""
 
     def __init__(
         self,
@@ -81,8 +93,10 @@ class Hearing:
         name: Name,
         fits: Callable[[str], bool],
         needs_name: Callable[[str], bool] = lambda _: False,
+        is_clear: Callable[[str], bool] = lambda _: True,
     ) -> None:
         self._transcribe = transcribe
+        self._is_clear = is_clear
         self._name = name
         self._fits = fits
         self._needs_name = needs_name
@@ -90,11 +104,34 @@ class Hearing:
     def __call__(self, audio: np.ndarray, is_called: bool = False) -> str:
         """`is_called` means that something else heard the name in it as well."""
         seconds = len(audio) / _SAMPLE_RATE - _SILENCE_SECONDS
-        text = self._transcribe(audio)
-        look_again = self._second_look(text, is_called)
-        if look_again and self._agrees(second := look_again(audio), text, is_called):
-            text = second
-        return text if _is_plausible(text, seconds) else ""
+        text, is_sure = self._read(self._transcribe, audio)
+        if look_again := self._second_look(text, is_called):
+            second, is_sure_again = self._read(look_again, audio)
+            if self._agrees(second, text, is_called):
+                text, is_sure = second, is_sure_again
+        if not _is_plausible(text, seconds):
+            text = ""
+        if said := self._own_filipino_phrase(audio, text):
+            return said
+        return text if is_sure or not self._is_a_guess(text) else ""
+
+    def _read(self, look: Callable[[np.ndarray], str], audio: np.ndarray) -> tuple[str, bool]:
+        """The words, and whether the model is sure about them."""
+        text = look(audio)
+        return text, getattr(self._transcribe, "certainty", 0.0) > _CERTAIN
+
+    def _is_a_guess(self, text: str) -> bool:
+        """Whether nobody may have said the name in this, if the model isn't sure."""
+        command, named = self._name.split_off(text)
+        return named and not self._is_clear(command)
+
+    def _own_filipino_phrase(self, audio: np.ndarray, text: str) -> str:
+        if not getattr(self._transcribe, "knows_filipino", False):
+            return ""
+        if self._is_clear(self._name.split_off(text)[0]):
+            return ""
+        said = self._transcribe.filipino(audio)
+        return said if said and self._is_clear(self._name.split_off(said)[0]) else ""
 
     def _second_look(self, text: str, is_called: bool) -> Callable[[np.ndarray], str] | None:
         if self._name.split_off(text)[1]:

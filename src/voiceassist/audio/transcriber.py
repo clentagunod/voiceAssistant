@@ -13,12 +13,17 @@ from voiceassist.audio.gpu import load_library
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16_000
+ENGLISH, FILIPINO = "en", "tl"  # what Whisper calls them
 _NO_SPEECH = 0.6
 _LOW_CONFIDENCE = -1.0
 # Whisper sometimes repeats its hint over and over. Such text compresses far better than speech.
 _REPETITIVE = 2.4
-_MAX_TOKENS = 64  # more than anyone says in one command; also stops endless repeats early
 _WINDOW_SECONDS = 10
+# The large model, which is the only one here that knows many languages, needs more. In a test with
+# 50 Filipino sentences it got 20% of the words wrong with 10 s, 15% with 20 s, and 14% with 30 s.
+_LARGE_WINDOW_SECONDS = 20
+# More than anyone says in that time. It also stops endless repeats early.
+_TOKENS_PER_SECOND = 6.4
 _FRAMES_PER_SECOND = 100
 # A hint helps with the name in a short command. In a long sentence it does harm: Whisper then
 # wrote nothing at all for one in five of them, and lost none without a hint.
@@ -39,10 +44,10 @@ class ShortWindowWhisper(WhisperModel):
 
     def __init__(self, folder: Path, seconds: float, **options: Any) -> None:
         super().__init__(str(folder), local_files_only=True, **options)
-        self._window = round(seconds * _FRAMES_PER_SECOND)
+        self.seconds = seconds
 
     def encode(self, features: np.ndarray) -> Any:
-        return super().encode(features[..., : self._window])
+        return super().encode(features[..., : round(self.seconds * _FRAMES_PER_SECOND)])
 
 
 class Transcriber:
@@ -54,13 +59,17 @@ class Transcriber:
         threads: int,
         hardware: bool = False,
         notify: Callable[[str], None] = lambda _: None,
+        spoken: Sequence[str] = (ENGLISH,),
     ) -> None:
+        """`spoken` are the languages of dictation and notes. Commands are read as English."""
         self._folder = model_folder
+        self._spoken = tuple(spoken)
         self._threads = threads
         self._notify = notify
         self._hint = ""
         self._short_hint = ""
         self._is_resting = False
+        self.certainty = 0.0  # about the words that it wrote last: 0 is sure, and -1 is a guess
         self.on_gpu = hardware
         if not hardware:
             self._model = self._load("cpu", "int8")
@@ -74,13 +83,16 @@ class Transcriber:
             self._leave_gpu(error)
 
     def _load(self, device: str, numbers: str) -> WhisperModel:
-        return ShortWindowWhisper(
+        model = ShortWindowWhisper(
             self._folder,
             _WINDOW_SECONDS,
             device=device,
             compute_type=numbers,
             cpu_threads=self._threads,
         )
+        if model.model.is_multilingual:
+            model.seconds = _LARGE_WINDOW_SECONDS
+        return model
 
     def _leave_gpu(self, reason: Exception) -> None:
         log.warning("Speech recognition moves to the processor: %s", reason)
@@ -104,11 +116,28 @@ class Transcriber:
 
     def preview(self, audio: np.ndarray) -> str:
         """Faster and slightly less accurate, for showing words while someone still speaks."""
+        if self.knows_filipino:
+            return self._run(audio, "", beam_size=1, language=self._language_of(audio))
         return self._run(audio, "" if _is_long(audio) else self._short_hint, beam_size=1)
 
     def plain(self, audio: np.ndarray) -> str:
-        """For dictation: whatever is said, without expecting anything."""
+        """Whatever is said, without expecting anything."""
         return self._run(audio, "", beam_size=5)
+
+    def written(self, audio: np.ndarray) -> str:
+        """The same for dictation and notes, so in the language that was spoken."""
+        return self._run(audio, "", beam_size=5, language=self._language_of(audio))
+
+    @property
+    def knows_filipino(self) -> bool:
+        """Whether it is spoken here, and this model understands it. Most models don't."""
+        return FILIPINO in self._spoken and self._model.model.is_multilingual
+
+    def filipino(self, audio: np.ndarray) -> str:
+        """What was said if it sounds like Filipino, and otherwise nothing."""
+        if not self.knows_filipino or self._sounds_like(audio) != FILIPINO:
+            return ""
+        return self._run(audio, "", beam_size=5, language=FILIPINO)
 
     def spelling(self, audio: np.ndarray) -> str:
         """For single letters, which Whisper would otherwise take for words."""
@@ -120,39 +149,60 @@ class Transcriber:
             self._model.model.unload_model(to_cpu=True)
             self._is_resting = True
 
-    def _run(self, audio: np.ndarray, hint: str, beam_size: int) -> str:
+    def _language_of(self, audio: np.ndarray) -> str:
+        if not self.knows_filipino:
+            return ENGLISH
+        return FILIPINO if self._spoken == (FILIPINO,) else self._sounds_like(audio)
+
+    def _sounds_like(self, audio: np.ndarray) -> str:
+        """English or Filipino. Whisper knows 98 more, but nobody speaks those here."""
+
+        def ask() -> str:
+            chances = dict(self._model.detect_language(self._end_of(audio))[2])
+            return max((ENGLISH, FILIPINO), key=lambda language: chances.get(language, 0))
+
+        return self._safely(ask)
+
+    def _run(self, audio: np.ndarray, hint: str, beam_size: int, language: str = ENGLISH) -> str:
+        return self._safely(lambda: self._read(audio, hint, beam_size, language))
+
+    def _safely(self, use: Callable[[], str]) -> str:
+        """Use the model, and move to the processor if the card fails."""
         try:
             if self._is_resting:
                 self._model.model.load_model()
                 self._is_resting = False
-            return self._read(audio, hint, beam_size)
+            return use()
         except RuntimeError as error:
             if not self.on_gpu:
                 raise
             # The card can stop working at any time: after sleep, or when its memory is full.
             self._leave_gpu(error)
-            return self._read(audio, hint, beam_size)
+            return use()
 
-    def _read(self, audio: np.ndarray, hint: str, beam_size: int) -> str:
-        audio = audio[-_WINDOW_SECONDS * SAMPLE_RATE :]
+    def _read(self, audio: np.ndarray, hint: str, beam_size: int, language: str = ENGLISH) -> str:
         segments, _ = self._model.transcribe(
-            audio,
-            language="en",
+            self._end_of(audio),
+            language=language,
             beam_size=beam_size,
             temperature=0.0,
             initial_prompt=hint or None,
             condition_on_previous_text=False,
             without_timestamps=True,
-            max_new_tokens=_MAX_TOKENS,
+            max_new_tokens=round(self._model.seconds * _TOKENS_PER_SECOND),
         )
         kept = [
-            segment.text.strip()
+            segment
             for segment in segments
             if segment.no_speech_prob < _NO_SPEECH
             and segment.avg_logprob > _LOW_CONFIDENCE
             and segment.compression_ratio < _REPETITIVE
         ]
-        return " ".join(kept).strip()
+        self.certainty = min((segment.avg_logprob for segment in kept), default=0.0)
+        return " ".join(segment.text.strip() for segment in kept).strip()
+
+    def _end_of(self, audio: np.ndarray) -> np.ndarray:
+        return audio[-round(self._model.seconds * SAMPLE_RATE) :]
 
 
 def _is_long(audio: np.ndarray) -> bool:

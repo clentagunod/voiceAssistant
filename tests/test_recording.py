@@ -9,7 +9,7 @@ from voiceassist.actions import recording
 from voiceassist.actions.errors import ActionError
 from voiceassist.actions.recording import ScreenRecorder
 from voiceassist.audio import devices
-from voiceassist.audio.pipewire import Source
+from voiceassist.audio.pipewire import SoundDevice
 from voiceassist.system import wait_for
 
 _PROGRAM = """#!/bin/sh
@@ -109,8 +109,8 @@ def test_what_is_missing_is_explained(studio, monkeypatch):
 
 def test_the_microphone_of_the_assistant_is_recorded(monkeypatch):
     here = [
-        Source("built-in", "Microphone"),
-        Source("bluez_input.1", "Headset", "00:11:22:33:44:55"),
+        SoundDevice("built-in", "Microphone"),
+        SoundDevice("bluez_input.1", "Headset", "00:11:22:33:44:55"),
     ]
     monkeypatch.setattr(devices, "sources", lambda: here)
     assert devices.node_of("source:built-in") == "built-in"

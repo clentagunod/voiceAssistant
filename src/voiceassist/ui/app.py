@@ -4,7 +4,7 @@ import contextlib
 import sys
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QScreen, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -17,12 +17,11 @@ from PySide6.QtWidgets import (
 )
 
 from voiceassist import autostart
-from voiceassist.actions.display import Board, Marks
-from voiceassist.core.assistant import Outcome, State
+from voiceassist.actions.display import Board, Caption, Countdown, Marks, NoiseMeter
+from voiceassist.core.assistant import Outcome, SettingsChanged, State
 from voiceassist.core.commands import CommandError
-from voiceassist.models import missing_models
-from voiceassist.paths import database_path, models_dir
-from voiceassist.runtime import open_database, own_commands
+from voiceassist.paths import database_path
+from voiceassist.runtime import missing_for_start, open_database, own_commands
 from voiceassist.storage.database import Database
 from voiceassist.ui.actions import ActionsPage
 from voiceassist.ui.apps import AppsPage
@@ -33,9 +32,12 @@ from voiceassist.ui.floating import FloatingCircle
 from voiceassist.ui.history import HistoryPage
 from voiceassist.ui.home import HomePage
 from voiceassist.ui.icons import icon
+from voiceassist.ui.models import ModelsPage
 from voiceassist.ui.only_one import OnlyOne
+from voiceassist.ui.orb import Mood
 from voiceassist.ui.organizer import OrganizerPage
 from voiceassist.ui.overlay import BoardWindow, Numbers
+from voiceassist.ui.projector import CaptionWindow, CountdownWindow, NoiseWindow, class_screen
 from voiceassist.ui.settings import SettingsPage
 from voiceassist.ui.theme import ON_NAVY, apply_theme
 from voiceassist.ui.tray import TrayIcon
@@ -63,6 +65,7 @@ class MainWindow(QMainWindow):
         self.files = FilesPage(database, self.engine, self._apply_changes)
         self.apps = AppsPage(database, self.engine, self._apply_changes)
         self.organizer = OrganizerPage(database, self.engine, self._apply_changes)
+        self.models = ModelsPage(database, self.engine)
         self.settings = SettingsPage(database, self.engine, self._apply_changes)
         self.history = HistoryPage(database)
         pages: list[tuple[str, Page]] = [
@@ -72,6 +75,7 @@ class MainWindow(QMainWindow):
             ("Files", self.files),
             ("Apps", self.apps),
             ("Organizer", self.organizer),
+            ("Models", self.models),
             ("Settings", self.settings),
             ("History", self.history),
         ]
@@ -99,7 +103,12 @@ class MainWindow(QMainWindow):
         self.circle.opened.connect(self.restore)
         self.circle.dropped.connect(self._remember_circle)
         self.numbers = Numbers()
-        self.board = BoardWindow()
+        self.board = BoardWindow(self._class_screen)
+        self.countdown = CountdownWindow(self._class_screen)
+        self.noise = NoiseWindow(
+            self._class_screen, self._noise, lambda: database.get("noise.limit")
+        )
+        self.captions = CaptionWindow(self._class_screen)
         self.engine.event.connect(self._draw)
         self.tray = TrayIcon()
         self.engine.mood_changed.connect(self.tray.set_mood)
@@ -144,14 +153,28 @@ class MainWindow(QMainWindow):
             self.numbers.show_marks(event)
         elif isinstance(event, Board):
             self.board.show_board(event)
+        elif isinstance(event, Countdown):
+            self.countdown.show_countdown(event)
+        elif isinstance(event, NoiseMeter):
+            self.noise.show_meter(event.is_shown)
+        elif isinstance(event, Caption):
+            self.captions.show_caption(event)
         elif isinstance(event, Outcome) and event.kind == "reminder":
             self.tray.showMessage("Reminder", event.message, msecs=_UNTIL_CLOSED)
+        elif isinstance(event, SettingsChanged):
+            self._update_live_words()
         elif event is State.STOPPED:
             self._clear_screen()
 
     def _clear_screen(self) -> None:
-        self.numbers.hide()
-        self.board.hide()
+        for shown in (self.numbers, self.board, self.countdown, self.noise, self.captions):
+            shown.hide()
+
+    def _noise(self) -> float | None:
+        return None if self.engine.mood is Mood.SPEAKING else self.engine.level
+
+    def _class_screen(self) -> QScreen:
+        return class_screen(self._database.get("window.projector") == "second")
 
     def _remember_circle(self, position: QPoint) -> None:
         self._database.set("window.circle", f"{position.x()},{position.y()}")
@@ -179,12 +202,12 @@ class MainWindow(QMainWindow):
         if event.type() == QEvent.Type.WindowStateChange:
             self._update_live_words()
 
-    def _apply_changes(self) -> None:
+    def _apply_changes(self, starts_again: bool = False) -> None:
         """Use edited commands, lists and settings right away if already listening."""
         self._update_live_words()
         # The pages already explain what is wrong with the commands.
         with contextlib.suppress(CommandError):
-            self.engine.reload(own_commands())
+            self.engine.reload(own_commands(), starts_again)
 
     def quit(self) -> None:
         self._is_quitting = True
@@ -206,6 +229,7 @@ class MainWindow(QMainWindow):
         self.tray.hide()
         self._clear_screen()
         self.engine.stop(wait_seconds=_CLOSE_WAIT_SECONDS)
+        self.home.close_down()
         super().closeEvent(event)
         self.closed.emit()
 
@@ -224,7 +248,7 @@ def run_gui(background: bool = False) -> int:
     # Closing a menu or dialog while the window is hidden must not end the app.
     app.setQuitOnLastWindowClosed(False)
     window.closed.connect(app.quit)
-    if background and not missing_models(models_dir()):
+    if background and not missing_for_start(database):
         window.stays_when_closed = True
         window.engine.start(asleep=True)
     else:

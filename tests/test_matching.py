@@ -69,7 +69,7 @@ def test_opposites_are_never_offered(matcher, heard, never):
 
 
 @pytest.mark.parametrize(
-    ("heard", "phrase", "has_number", "result"),
+    ("heard", "phrase", "has_slot", "result"),
     [
         ("print file 2", "file 2", True, True),
         ("print file 2", "save file 2", True, True),
@@ -81,8 +81,8 @@ def test_opposites_are_never_offered(matcher, heard, never):
         ("hide the score", "score", False, False),
     ],
 )
-def test_a_verb_with_another_meaning_counts(heard, phrase, has_number, result):
-    assert wants_something_else(heard, phrase, has_number) is result
+def test_a_verb_with_another_meaning_counts(heard, phrase, has_slot, result):
+    assert wants_something_else(heard, phrase, has_slot) is result
 
 
 @pytest.mark.parametrize(

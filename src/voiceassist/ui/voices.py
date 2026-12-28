@@ -1,5 +1,6 @@
 """Saved voices: add, test, switch on or off, and delete. Shown in Settings."""
 
+import contextlib
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
@@ -15,13 +16,14 @@ from PySide6.QtWidgets import (
 )
 
 from voiceassist.audio.enroll import SENTENCES, Enrollment
+from voiceassist.core.rights import EVERYTHING, RIGHTS
 from voiceassist.core.settings import SettingError
 from voiceassist.runtime import load_voice_check, load_voiceprinter
 from voiceassist.storage.database import LONGEST_VOICE_NAME, Database
 from voiceassist.ui.downloads import ExtraDownload
 from voiceassist.ui.engine import Engine
 from voiceassist.ui.listening import ListeningDialog, open_paused
-from voiceassist.ui.widgets import button, confirm, label, restyle
+from voiceassist.ui.widgets import ComboBox, button, confirm, label, restyle
 
 _LIST_HEIGHT = 132
 
@@ -135,17 +137,28 @@ class VoicesPanel(QWidget):
         for widget in (self.add, self.test, self.delete):
             row.addWidget(widget)
         row.addStretch()
+        self.may_do = label("This voice may do:", wrap=False)
+        self.rights = ComboBox()
+        self.rights.setAccessibleName("What this voice may do")
+        for rights, name in RIGHTS.items():
+            self.rights.addItem(name, rights)
+        self.rights.activated.connect(self._change_rights)
+        rights_row = QHBoxLayout()
+        rights_row.addWidget(self.may_do)
+        rights_row.addWidget(self.rights, stretch=1)
         self.message = label(name="muted")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         layout.addWidget(self.list)
         layout.addWidget(self.download)
+        layout.addLayout(rights_row)
         layout.addLayout(row)
         layout.addWidget(self.message)
         self.refresh()
 
     def refresh(self) -> None:
         voices = self._database.voices()
+        chosen = self._chosen()
         self.list.blockSignals(True)
         self.list.clear()
         for voice in voices:
@@ -153,34 +166,66 @@ class VoicesPanel(QWidget):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if voice.enabled else Qt.CheckState.Unchecked)
             self.list.addItem(item)
+        # Always choose one, so that Delete works without clicking on a name first.
+        names = [voice.name for voice in voices]
+        self.list.setCurrentRow(names.index(chosen) if chosen in names else 0)
         self.list.blockSignals(False)
         self.list.setVisible(bool(voices))
         self.download.refresh()
-        for widget in (self.add, self.test, self.delete):
+        for widget in (self.add, self.test):
             widget.setVisible(not self.download.is_needed)
+        for widget in (self.delete, self.may_do, self.rights):
+            widget.setVisible(bool(voices))
         self._update_buttons()
 
         on = [v.name for v in voices if v.enabled]
-        if self._database.get("recognition.mode") == "voice":
-            text = (
-                f"Only {_and(on)} can give commands."
-                if on
-                else "Nobody can give commands now. Switch a voice on, or choose General."
-            )
+        only_voices = self._only_voices()
+        if only_voices and on:
+            text = f"Only {_and(on)} can give commands."
+            if all(v.rights != EVERYTHING for v in voices if v.enabled):
+                text += " No voice may do everything now."
+        elif only_voices:
+            way_out = "Switch a voice on" if voices else "Add a voice"
+            text = f"Nobody can give commands now. {way_out}, or choose General."
         elif on:
             text = "To obey only these voices, choose Voice Recognition above and save."
+            if any(v.rights != EVERYTHING for v in voices):
+                text += " What each voice may do only counts then."
+        elif voices:
+            text = "No saved voice is switched on. Switch one on to use Voice Recognition."
         else:
             text = "No voice is saved yet. Only numbers that describe it are kept, no recording."
-        restyle(self.message, "muted" if on or not voices else "error")
+        is_fine = on or not (voices or only_voices)
+        restyle(self.message, "muted" if is_fine else "error")
         self.message.setText(text)
 
+    def _only_voices(self) -> bool:
+        return self._database.get("recognition.mode") == "voice"
+
+    def _chosen(self) -> str:
+        item = self.list.currentItem()
+        return item.text() if item else ""
+
     def _update_buttons(self) -> None:
-        self.test.setEnabled(any(v.enabled for v in self._database.voices()))
-        self.delete.setEnabled(self.list.currentItem() is not None)
+        voices = {voice.name: voice for voice in self._database.voices()}
+        chosen = voices.get(self._chosen())
+        self.test.setEnabled(any(voice.enabled for voice in voices.values()))
+        self.delete.setEnabled(chosen is not None)
+        self.rights.setEnabled(chosen is not None)
+        if chosen:
+            self.may_do.setText(f"{chosen.name} may do:")
+            self.rights.choose(chosen.rights)
 
     def _switch(self, item: QListWidgetItem) -> None:
+        self.list.setCurrentItem(item)  # A click on the tick box alone doesn't choose it.
         self._database.enable_voice(item.text(), item.checkState() is Qt.CheckState.Checked)
         self._changed()
+
+    def _change_rights(self) -> None:
+        if name := self._chosen():
+            with contextlib.suppress(SettingError):  # Already deleted in the terminal.
+                self._database.set_rights(name, self.rights.currentData())
+            self._changed()
 
     def _add(self) -> None:
         open_paused(AddVoiceDialog(self, self._database), self._engine)
@@ -190,9 +235,19 @@ class VoicesPanel(QWidget):
         open_paused(TestVoiceDialog(self, self._database), self._engine)
 
     def _delete(self) -> None:
-        item = self.list.currentItem()
-        if item and confirm(self, f"Delete the voice “{item.text()}”?", "Delete voice"):
-            self._database.delete_voice(item.text())
+        name = self._chosen()
+        if not name:
+            return
+        question = f"Delete the voice “{name}”?"
+        on = [v.name for v in self._database.voices() if v.enabled]
+        if self._only_voices() and on == [name]:
+            question += (
+                "\n\nIt is the only voice that is switched on. Without it, nobody can give "
+                "commands until you switch on or add another voice, or choose General."
+            )
+        if confirm(self, question, "Delete voice"):
+            with contextlib.suppress(SettingError):  # Already deleted in the terminal.
+                self._database.delete_voice(name)
             self._changed()
 
     def _changed(self) -> None:

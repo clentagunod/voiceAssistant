@@ -1,16 +1,23 @@
 """Builds a ready-to-use assistant from the saved settings. Shared by the CLI and the GUI."""
 
+import gc
 import re
 from collections.abc import Callable
 from contextlib import contextmanager
 
-from voiceassist import accessibility, autostart
+from voiceassist import accessibility
 from voiceassist.core.assistant import Assistant, Event, Notice
 from voiceassist.core.commands import Command, load_commands
-from voiceassist.models import EXTRA_FILES, ModelError, missing_models
+from voiceassist.model_list import BASIC, CHOSEN_BY, LANGUAGE, PARTS, ModelFile, find_model
+from voiceassist.models import ModelError, delete_model, missing_models
 from voiceassist.paths import commands_path, data_dir, database_path, models_dir
 from voiceassist.storage.database import Database
 from voiceassist.storage.upgrade import bring_over_lessons
+
+_NO_FILIPINO = (
+    "I can't understand Filipino with this model, so I write everything down as English. Choose "
+    "Large Turbo on the Models page."
+)
 
 
 class MicrophoneError(RuntimeError):
@@ -24,14 +31,49 @@ def open_database() -> Database:
     return database
 
 
-def apply_outside(database: Database) -> None:
-    """Do what the settings say about this computer, apart from the assistant itself."""
-    autostart.switch(database.get("window.autostart"))
-    accessibility.apply(database)
-
-
 def own_commands() -> list[Command]:
     return load_commands(commands_path())
+
+
+def parts_for_start(database: Database) -> list[str]:
+    """What has to be here before the assistant can start, with the models that were chosen."""
+    chosen = database.get("whisper.model"), database.get("voice.model")
+    return [BASIC, *(key for key in chosen if key in PARTS)]  # A voice can be the user's own file.
+
+
+def missing_for_start(database: Database) -> list[ModelFile]:
+    return missing_models(models_dir(), *parts_for_start(database))
+
+
+def parts_in_use(database: Database) -> set[str]:
+    """Everything that the saved settings need, and the user's own voice file, if it is chosen."""
+    parts = {*parts_for_start(database), database.get("voice.model")}
+    if database.get("language.enabled"):
+        parts.add(database.get("language.model"))
+    if database.get("recognition.mode") == "voice":
+        parts.add("recognition")
+    if database.get("compute.device") == "hardware":
+        parts.add("gpu")
+    return parts
+
+
+def use_model(database: Database, key: str) -> None:
+    """Choose a model. A running assistant keeps its own until it is started again."""
+    model = find_model(key)
+    if model is None or model.job not in CHOSEN_BY:
+        raise ModelError(f"“{key}” is not a model to choose")
+    if missing_models(models_dir(), key):
+        raise ModelError(f"{model.name} is not downloaded yet")
+    database.set(CHOSEN_BY[model.job], key)
+    if model.job == LANGUAGE:
+        database.set("language.enabled", True)
+
+
+def remove_model(database: Database, key: str) -> None:
+    """Delete a model, unless the next start would need it."""
+    if key in parts_in_use(database):
+        raise ModelError("This is in use. Choose another one, or switch off what needs it, first")
+    delete_model(models_dir(), key)
 
 
 def build_assistant(
@@ -46,7 +88,7 @@ def build_assistant(
 
     With `asleep`, it begins by waiting for its name.
     """
-    if missing_models(models_dir()):
+    if missing_for_start(database):
         raise ModelError("The voice models are not downloaded yet. Run: voiceassist setup")
     from voiceassist.actions.library import Library
     from voiceassist.actions.runner import ActionRunner
@@ -59,16 +101,23 @@ def build_assistant(
     if speak:
         speaker = load_speaker(database)
     if listen:
-        from voiceassist.audio.transcriber import Transcriber
+        from voiceassist.audio.transcriber import ENGLISH, FILIPINO, Transcriber
         from voiceassist.audio.wake import NameSpotter
 
         may_be_called = NameSpotter(models_dir() / "whisper-tiny.en")
         transcriber = Transcriber(
-            models_dir() / "whisper-small.en",
+            models_dir() / database.get("whisper.model"),
             database.get("whisper.threads"),
             hardware=database.get("compute.device") == "hardware",
             notify=lambda message: on_event(Notice(message)),
+            spoken={
+                "english": (ENGLISH,),
+                "filipino": (FILIPINO,),
+                "both": (ENGLISH, FILIPINO),
+            }[database.get("speech.language")],
         )
+        if database.get("speech.language") != "english" and not transcriber.knows_filipino:
+            on_event(Notice(_NO_FILIPINO))
         recognize = load_voice_check(database)
         if database.get("recognition.mode") == "voice":
             require_recognition_model()
@@ -100,13 +149,14 @@ def load_language_model(database: Database, notify: Callable[[str], None]):
     """None if it isn't downloaded, because everything else works without it."""
     from voiceassist.core.language import LanguageModel
 
-    if missing_models(models_dir(), "language"):
+    model = database.get("language.model")
+    if missing_models(models_dir(), model):
         notify(
             "The AI model is not downloaded yet, so only the phrases count. Get it in Settings, or "
             "run: voiceassist setup language"
         )
         return None
-    program, weights = (models_dir() / file.path for file in EXTRA_FILES["language"])
+    program, weights = (models_dir() / file.path for file in PARTS[model])
     return LanguageModel(
         next(program.glob("*/llama-server"), program),
         weights,
@@ -117,15 +167,19 @@ def load_language_model(database: Database, notify: Callable[[str], None]):
 
 
 def load_speaker(database: Database):
+    return load_voice(database.get("voice.model"), lambda: database.get("audio.speaker"))
+
+
+def load_voice(name: str, chosen: Callable[[], str] = str):
+    """`chosen` gives the key of the speaker it comes from."""
     from voiceassist.audio.speaker import Speaker
 
-    name = database.get("voice.model")
     if not re.fullmatch(r"[\w-]+", name):
         raise ModelError(f"“{name}” is not a valid voice name")
     path = models_dir() / "piper" / f"{name}.onnx"
     if not path.is_file():
         raise ModelError(f"The voice “{name}” was not found in {path.parent}")
-    return Speaker(path)
+    return Speaker(path, chosen)
 
 
 def require_recognition_model() -> None:
@@ -139,7 +193,7 @@ def require_recognition_model() -> None:
 def load_voiceprinter():
     from voiceassist.audio.voiceprint import VoicePrinter
 
-    return VoicePrinter(models_dir() / EXTRA_FILES["recognition"][0].path)
+    return VoicePrinter(models_dir() / PARTS["recognition"][0].path)
 
 
 def load_voice_check(database: Database):
@@ -148,11 +202,41 @@ def load_voice_check(database: Database):
     return VoiceCheck(database, load_voiceprinter(), load_reference_voices())
 
 
+def keep_listening(
+    database: Database,
+    on_event: Callable[[Event], None],
+    begin: Callable[[Assistant], bool],
+    before_again: Callable[[], None],
+    *,
+    speak: bool = True,
+    asleep: bool = False,
+) -> None:
+    """Build an assistant and let it listen until it is turned off.
+
+    If it has to start again for changed settings, this builds a new one. `begin` gets every new
+    one and tells whether it may listen. `before_again` is called before another one is loaded.
+    """
+    again = False
+    while True:
+        with build_assistant(database, on_event, speak=speak, asleep=asleep) as assistant:
+            if again and not asleep:
+                assistant.announce("I'm ready again.")
+            if begin(assistant):
+                listen(assistant, database)
+        if not assistant.starts_again:
+            return
+        again, asleep = True, assistant.is_asleep
+        before_again()
+        del assistant
+        gc.collect()  # The next one loads the same large models, and both may not fit.
+
+
 def listen(assistant: Assistant, database: Database) -> None:
     """Open the microphone and run the assistant until it is turned off."""
     from voiceassist.audio.recorder import SentenceSplitter, SpeechDetector
 
-    splitter = SentenceSplitter(SpeechDetector(), database.get("audio.pause_ms"))
+    softest = database.get("audio.quiet_limit") / 100
+    splitter = SentenceSplitter(SpeechDetector(), database.get("audio.pause_ms"), softest)
     with open_microphone(database, assistant) as microphone:
         assistant.run(microphone, splitter)
 

@@ -83,7 +83,7 @@ class TextFinder:
 
 
 class Reader(Mode):
-    explanation = "Reading aloud. Say “stop” in a pause, or press Talk."
+    explanation = "Reading aloud. Say “stop” in a pause, or click the circle."
     reads_aloud = True
     patience = math.inf
 
@@ -99,13 +99,14 @@ class Reader(Mode):
         self._waiting = deque(parts_of(text[:_MOST_LETTERS]))
         if not self._waiting:
             raise ActionError(_NO_TEXT)
+        self.being_read = text
         return self.go_on()
 
     def go_on(self) -> "Reader":
         """From where it was stopped."""
         if not self._waiting:
             raise ActionError("There is nothing left to read. Say “read this” first.")
-        self._abilities.speak("")  # This fails if it has no voice.
+        self._abilities.speak("")  # This fails if it has no voice, or its speaker is away.
         self._is_told_to_stop.clear()
         self._thread = threading.Thread(target=self._read, name="reading", daemon=True)
         self._thread.start()
@@ -139,7 +140,9 @@ class Reader(Mode):
                     return  # It was cut off, so it comes again after "keep reading".
                 self._waiting.popleft()
                 self._rest(part)
-        except Exception:  # Such as a headset that was turned off. The mode ends with this thread.
+        except ActionError as error:  # Such as a headset that was turned off.
+            self._abilities.notify(str(error))
+        except Exception:  # The mode ends with this thread.
             log.exception("Could not read aloud")
 
     def _rest(self, part: str) -> None:

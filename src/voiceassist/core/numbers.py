@@ -6,6 +6,7 @@ for {text}", is found by sentences.py.
 """
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from voiceassist.core.text import POLITE, SMALL_NUMBERS, words
@@ -28,7 +29,7 @@ _ORDINALS = {
     )
 }
 # What speech recognition may write for a number at the end: "go to slide to".
-_SOUNDS_LIKE = {"won": 1, "to": 2, "too": 2, "tree": 3, "for": 4, "fore": 4, "ate": 8}
+SOUNDS_LIKE = {"won": 1, "to": 2, "too": 2, "tree": 3, "for": 4, "fore": 4, "ate": 8}
 # After these, "one" stands for a thing: "this one", "the next one", "the one before".
 _BEFORE_A_THING = (
     {"this", "that", "the"}
@@ -43,6 +44,8 @@ _OTHER_WORDS_FOR_TIMES = (
     (re.compile(r"\bhalf of an hour\b", re.IGNORECASE), "30 minutes"),
     (re.compile(r"\b(?:an|one|1) hour and a quarter\b", re.IGNORECASE), "75 minutes"),
     (re.compile(r"\ba couple of (?=minutes|hours)", re.IGNORECASE), "2 "),
+    (re.compile(r"\banother (minute|hour)\b", re.IGNORECASE), r"1 \1 more"),
+    (re.compile(r"\bmore ((?:second|minute|hour)s?)\b", re.IGNORECASE), r"\1 more"),
 )
 _LONGEST_DIGITS = 4
 # What may stand next to the number in an answer. Anything else is a new command.
@@ -69,25 +72,40 @@ def find_number(text: str) -> Found | None:
             continue
         if number := ordinal_at(said, start) or number_at(said, start):
             return _found(said, start, *number, NUMBER)
-    if len(said) > 1 and said[-1] in _SOUNDS_LIKE:
-        return _found(said, len(said) - 1, _SOUNDS_LIKE[said[-1]], len(said), NUMBER)
+    if len(said) > 1 and said[-1] in SOUNDS_LIKE:
+        return _found(said, len(said) - 1, SOUNDS_LIKE[said[-1]], len(said), NUMBER)
     return None
 
 
 def find_duration(text: str) -> Found | None:
     """The first length of time in a sentence, in seconds."""
+    said = words(with_clear_times(text))
+    first = next(durations_in(said), None)
+    if first is None:
+        return None
+    seconds, start, end = first
+    return _found(said, start, seconds, end, DURATION)
+
+
+def with_clear_times(text: str) -> str:
+    """ "Half of an hour" as "30 minutes", and other ways that durations_in doesn't know."""
     for pattern, clearer in _OTHER_WORDS_FOR_TIMES:
         text = pattern.sub(clearer, text)
-    said = words(text)
-    for start in range(len(said)):
+    return text
+
+
+def durations_in(said: list[str]) -> Iterator[tuple[int, int, int]]:
+    """Every length of time: its seconds, and the places where it begins and ends."""
+    start = 0
+    while start < len(said):
         seconds, end = 0, start
         while part := duration_at(said, end):
             seconds, end = seconds + part[0], part[1]
             if end < len(said) and said[end] == "and" and duration_at(said, end + 1):
                 end += 1
         if seconds:
-            return _found(said, start, seconds, end, DURATION)
-    return None
+            yield seconds, start, end
+        start = max(end, start + 1)
 
 
 def slot_of(phrase: str) -> str:

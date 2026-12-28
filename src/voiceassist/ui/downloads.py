@@ -4,8 +4,10 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QProgressBar, QVBoxLayout, QWidget
 
 from voiceassist.audio.gpu import graphics_card
+from voiceassist.model_list import as_size, find_model
 from voiceassist.models import missing_models
 from voiceassist.paths import models_dir
+from voiceassist.storage.database import Database
 from voiceassist.ui.engine import Downloader
 from voiceassist.ui.widgets import button, label
 
@@ -15,9 +17,9 @@ class ExtraDownload(QWidget):
 
     finished = Signal()
 
-    def __init__(self, extra: str, text: str) -> None:
+    def __init__(self, part: str, text: str) -> None:
         super().__init__()
-        self._extra = extra
+        self._part = part
         self.downloader = Downloader()
         self.downloader.progress.connect(self._on_progress)
         self.downloader.done.connect(self._on_done)
@@ -35,9 +37,14 @@ class ExtraDownload(QWidget):
         layout.addLayout(row)
         layout.addWidget(self.problem)
 
+    def offer(self, part: str, text: str) -> None:
+        """Offer something else from now on."""
+        self._part = part
+        self.button.setText(text)
+
     @property
     def is_needed(self) -> bool:
-        return bool(missing_models(models_dir(), self._extra))
+        return bool(missing_models(models_dir(), self._part))
 
     def refresh(self) -> None:
         self.setVisible(self.is_needed)
@@ -47,7 +54,7 @@ class ExtraDownload(QWidget):
         self.problem.hide()
         self.progress.setValue(0)
         self.progress.show()
-        self.downloader.start(self._extra)
+        self.downloader.start(self._part)
 
     def _on_progress(self, _name: str, done: int, total: int) -> None:
         self.progress.setMaximum(total)
@@ -92,10 +99,11 @@ class GpuPanel(QWidget):
 class LanguagePanel(QWidget):
     """Says whether the AI model for free wording is here, and offers to download it."""
 
-    def __init__(self) -> None:
+    def __init__(self, database: Database) -> None:
         super().__init__()
+        self._database = database
         self.message = label(name="muted")
-        self.download = ExtraDownload("language", "Download the AI model (1.3 GB)")
+        self.download = ExtraDownload("", "")
         self.download.finished.connect(self.refresh)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
@@ -104,13 +112,11 @@ class LanguagePanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
+        model = find_model(self._database.get("language.model"))
+        self.download.offer(model.key, f"Download {model.name} ({as_size(model.size)})")
         self.download.refresh()
         if self.download.is_needed:
             text = "This needs one download first. After that it works offline."
         else:
-            text = (
-                "Ready: Qwen3.5 2B. With Hardware it takes about 0.3 seconds per sentence and "
-                "1.5 GB of the graphics card's memory. With Software it takes about 1.5 seconds, "
-                "and the first minute after each start to get ready."
-            )
+            text = f"Ready: {model.name}. {model.about} Others are on the Models page."
         self.message.setText(text)

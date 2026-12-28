@@ -1,7 +1,8 @@
-"""Helpers for working with other programs on this computer."""
+"""Helpers for working with other programs and files on this computer."""
 
 import os
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -39,6 +40,22 @@ def start_program(*command: str) -> None:
         start_new_session=True,
         cwd=Path.home(),
     )
+
+
+def write_whole(path: Path, text: str, is_private: bool = False) -> None:
+    """Replace a file in one step, so that a crash cannot leave half of it. If it `is_private`,
+    other people on this computer can't read it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.stem}-", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(text)
+        if not is_private:
+            os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def is_same_file(path: str, other: Path) -> bool:

@@ -16,26 +16,40 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from voiceassist.core.assistant import SettingsChanged
 from voiceassist.core.settings import SETTINGS, Setting, SettingError
-from voiceassist.runtime import apply_outside
+from voiceassist.outside import apply_outside
 from voiceassist.storage.database import Database
+from voiceassist.ui.backup import BackupPanel
 from voiceassist.ui.downloads import GpuPanel, LanguagePanel
 from voiceassist.ui.engine import Engine
-from voiceassist.ui.microphones import MicrophonePanel
+from voiceassist.ui.microphones import MicrophonePanel, SpeakerPanel
+from voiceassist.ui.profiles import ProfilesPanel
 from voiceassist.ui.voices import VoicesPanel
 from voiceassist.ui.widgets import ComboBox, NoScroll, Page, button, label, restyle
 
 
 class SettingsPage(Page):
-    def __init__(self, database: Database, engine: Engine, on_change: Callable[[], None]) -> None:
+    def __init__(self, database: Database, engine: Engine, on_change: Callable[..., None]) -> None:
+        """`on_change` lets a running assistant follow. With True after it, some of the changes
+        only count when it starts again."""
         super().__init__("Settings")
         self._database = database
         self._on_change = on_change
         self.fields: dict[str, QWidget] = {}
+        self.profiles = ProfilesPanel(database, engine, self.save)
+        self.profiles.used.connect(self._on_profile)
+        self.profiles.changed.connect(lambda: on_change())
+        self.backup = BackupPanel(database, engine)
+        self.backup.restored.connect(self._on_restored)
         self.voices = VoicesPanel(database, engine, on_change)
         self.gpu = GpuPanel()
-        self.language = LanguagePanel()
-        self.microphone = MicrophonePanel(database, engine)
+        self.language = LanguagePanel(database)
+        self.microphone = MicrophonePanel(
+            database, engine, lambda: self.fields["audio.quiet_limit"].value()
+        )
+        self.speaker = SpeakerPanel(database.get)
+        self._devices = {"audio.microphone": self.microphone, "audio.speaker": self.speaker}
         self._panels = {
             "Voice recognition": self.voices,
             "Free wording": self.language,
@@ -46,6 +60,8 @@ class SettingsPage(Page):
         content.setObjectName("scrollBody")
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 16, 0)
+        layout.addWidget(label("Profiles", "section"))
+        layout.addWidget(self.profiles)
         groups: dict[str, QFormLayout] = {}
         for setting in SETTINGS:
             if setting.hidden:
@@ -59,6 +75,8 @@ class SettingsPage(Page):
                 if setting.group in self._panels:
                     layout.addWidget(self._panels[setting.group])
             self._add_field(groups[setting.group], setting)
+        layout.addWidget(label("Backup", "section"))
+        layout.addWidget(self.backup)
         layout.addStretch()
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -72,11 +90,12 @@ class SettingsPage(Page):
         row.addWidget(button("Restore defaults", self._show_defaults))
         row.addStretch()
         self.body.addLayout(row)
+        engine.event.connect(self._follow)
         self.refresh()
 
     def _add_field(self, form: QFormLayout, setting: Setting) -> None:
-        is_microphone = setting.key == "audio.microphone"
-        field = self.microphone.box if is_microphone else _make_field(setting)
+        device = self._devices.get(setting.key)
+        field = device.box if device else _make_field(setting)
         field.setAccessibleName(setting.label)
         self.fields[setting.key] = field
         note = setting.help
@@ -85,8 +104,8 @@ class SettingsPage(Page):
         box = QVBoxLayout()
         box.setSpacing(3)
         box.addWidget(field)
-        if is_microphone:
-            box.addWidget(self.microphone)
+        if device:
+            box.addWidget(device)
         if note:
             box.addWidget(label(note, "muted"))
         name = label(setting.label, wrap=True)
@@ -98,8 +117,20 @@ class SettingsPage(Page):
         self._refresh_panels()
         self._say("")
 
+    def _follow(self, event: object) -> None:
+        if isinstance(event, SettingsChanged) and self.isVisible():
+            self.refresh()
+
+    def _on_profile(self, starts_again: bool) -> None:
+        self.refresh()
+        self._on_change(starts_again)
+
+    def _on_restored(self) -> None:
+        self.refresh()
+        self._on_change()
+
     def _refresh_panels(self) -> None:
-        for panel in self._panels.values():
+        for panel in (self.profiles, *self._panels.values(), self.backup):
             panel.refresh()
 
     def _show_values(self, values: dict[str, Any]) -> None:
@@ -110,12 +141,13 @@ class SettingsPage(Page):
         self._show_values({s.key: s.default for s in SETTINGS})
         self._say("Defaults are filled in. Press Save settings to keep them.")
 
-    def save(self) -> None:
+    def save(self) -> bool:
+        """Returns whether everything was right."""
         try:
             self._database.set_many({key: _read(field) for key, field in self.fields.items()})
         except SettingError as error:
             self._say(f"Not saved: {error}", "error")
-            return
+            return False
         self._refresh_panels()
         try:
             apply_outside(self._database)
@@ -124,6 +156,7 @@ class SettingsPage(Page):
         else:
             self._say("Settings saved.")
         self._on_change()
+        return True
 
     def _say(self, text: str, name: str = "muted") -> None:
         restyle(self.message, name)
@@ -154,7 +187,10 @@ def _make_field(setting: Setting) -> QWidget:
         elif setting.maximum > 100:
             spin.setSingleStep(50)
         return spin
-    return QLineEdit()
+    line = QLineEdit()
+    if setting.longest:
+        line.setMaxLength(setting.longest)
+    return line
 
 
 def _read(field: QWidget) -> Any:

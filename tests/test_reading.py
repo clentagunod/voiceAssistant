@@ -14,6 +14,7 @@ from voiceassist.actions.errors import ActionError
 from voiceassist.actions.reader import Reader, TextFinder, parts_of, unwrap
 from voiceassist.audio.transcriber import SAMPLE_RATE
 from voiceassist.core.assistant import Heard, ModeChanged, Outcome
+from voiceassist.core.language import STILL_WRITING
 from voiceassist.core.matcher import Matcher
 from voiceassist.system import wait_for
 
@@ -257,3 +258,93 @@ def test_talk_and_sleep_end_it(assistant):
         end()
         assistant._run_requests()
         assert parts.runner.mode is None and ModeChanged("") in parts.events, end
+
+
+# --- A long answer of the AI model ------------------------------------------------------------
+
+ANSWER = "The sky is blue. Sunlight has all colors in it. The air spreads the blue part most. " * 3
+
+
+@pytest.fixture
+def ask(assistant, database):
+    """Asks the AI model something. Returns what is shown, and what is said in one go."""
+    parts, replies = assistant.test, []
+    in_one_go, read_out = [], parts.speaker.say
+
+    def say(text, *values):
+        if threading.current_thread().name != "reading":
+            in_one_go.append(text)
+        read_out(text, *values)
+
+    parts.speaker.say = say
+    parts.runner.abilities.think = lambda *_: replies.pop(0) if replies else ""
+
+    def ask(length="detailed"):
+        database.set("answers.length", length)
+        in_one_go.clear()
+        replies[:] = ["Light scatters.", ANSWER]
+        return assistant.handle("Ana, why is the sky blue?").message, in_one_go
+
+    return ask
+
+
+def test_a_detailed_answer_is_read_with_pauses_so_that_stop_is_heard(assistant, ask):
+    parts = assistant.test
+    shown, in_one_go = ask()
+    assert shown == f"The AI model thinks: {ANSWER.strip()}" and in_one_go == []
+    assert wait_for(lambda: parts.voice.said, 5) == ["The AI model thinks: The sky is blue."]
+    assert parts.hear("Stop.")[-1].message.startswith("I stopped reading.")
+    assert parts.voice.said == ["The AI model thinks: The sky is blue."]
+    assistant._leave_idle_mode(SimpleNamespace(is_speaking=False))
+    assert parts.runner.mode is None
+    assistant.handle("Ana, what time is it?")
+    assert len(in_one_go) == 1  # Other replies are said as usual.
+
+
+def test_a_short_answer_is_said_in_one_go(assistant, ask):
+    shown, in_one_go = ask("short")
+    assert in_one_go == [shown] == ["The AI model thinks: Light scatters."]
+    assert assistant.test.runner.mode is None
+
+
+def test_an_answer_stays_short_while_something_else_goes_on(assistant, ask):
+    assistant.handle("Ana, start dictation", voice="Clent")
+    mode = assistant.test.runner.mode
+    assert mode is not None
+    shown, in_one_go = ask()
+    assert shown == "The AI model thinks: Light scatters." and in_one_go == [shown]
+    assert assistant.test.runner.mode is mode
+
+
+def test_a_question_does_not_wait_until_a_long_summary_is_written(assistant):
+    waited = []
+
+    class Busy:
+        def __call__(self, _said):
+            return None  # It is no command.
+
+        def write(self, _task, _text, _tokens, _grammar, patience):
+            waited.append(patience)
+            raise TimeoutError
+
+        def close(self):
+            pass
+
+    assistant._language = Busy()
+    outcome = assistant.handle("Ana, why is the sky blue?")
+    assert (outcome.kind, outcome.message) == ("failed", STILL_WRITING) and waited == [15]
+
+
+def test_a_detailed_answer_is_only_shown_if_replies_are_off(assistant, ask, database):
+    database.set("voice.enabled", False)
+    assistant.load([])
+    shown, in_one_go = ask()
+    assert shown.endswith("most.") and in_one_go == []
+    assert assistant.test.runner.mode is None and assistant.test.voice.said == []
+
+
+def test_a_detailed_answer_is_only_shown_without_a_voice(assistant, ask):
+    assistant._speaker = None
+    shown, in_one_go = ask()
+    assert shown.endswith("most.") and in_one_go == []
+    assert assistant.test.runner.mode is None

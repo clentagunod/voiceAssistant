@@ -1,8 +1,10 @@
 """Free wording: a language model picks an action if no phrase fits. It must never be in the way."""
 
+import json
 import re
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -10,6 +12,7 @@ import pytest
 
 from conftest import word_vectors
 from voiceassist.actions.answers import Answers
+from voiceassist.actions.errors import ActionError
 from voiceassist.actions.library import Library
 from voiceassist.audio.gpu import graphics_card
 from voiceassist.core import language
@@ -263,7 +266,7 @@ def test_it_is_closed_with_the_assistant(assistant, model):
 
 STAND_IN = '''#!{python}
 """Behaves like llama.cpp's server, but answers with what it is told."""
-import http.server, json, os, pathlib, socketserver, sys, time
+import http.server, json, os, pathlib, socketserver, sys, threading, time
 args, folder = sys.argv[1:], pathlib.Path(__file__).parent
 plan = json.loads((folder / "plan.json").read_text())
 if args == ["--list-devices"]:
@@ -275,6 +278,7 @@ with (folder / "started.txt").open("a") as file:
 if device in plan["broken"]:
     sys.exit("not enough memory")
 loaded = time.time() + plan["loading"]
+writing = threading.Lock()
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
@@ -297,7 +301,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if said == "nonsense": return self.answer({{"content": 5}})
         with (folder / "halves.txt").open("a") as file:
             file.write(str(body["id_slot"]))
-        if "grammar" not in body: return self.answer({{"content": plan["writes"]}})
+        if body["id_slot"] == 1:
+            (folder / "request.json").write_text(json.dumps(body))
+            with writing:  # One text after the other, like llama.cpp.
+                if said == "long": time.sleep(plan["writing"])
+            return self.answer({{"content": plan["writes"], "stop_type": plan["ends"]}})
         title = plan["answers"].get(said, "none")
         parts = [("a wish", -3.0), (" =>", -3.0), (" ", 0.0), (title, -0.5)]
         tokens = [{{"token": text, "logprob": chance}} for text, chance in parts]
@@ -314,8 +322,6 @@ Server(args[args.index("--host") + 1], Handler).serve_forever()
 @pytest.fixture
 def program(tmp_path):
     """Returns a function that makes a model with a stand-in for llama.cpp. See its plan above."""
-    import json
-
     folder = tmp_path / "llama"
     folder.mkdir()
     path = folder / "llama-server"
@@ -325,7 +331,8 @@ def program(tmp_path):
 
     def make(use_card=False, **plan):
         defaults = {"card": "Vulkan1: NVIDIA X (4096 MiB)", "exit": 0, "broken": [], "answers": {}}
-        plan = {**defaults, "loading": 0, "reading": 0, "writes": "", **plan}
+        seconds = {"loading": 0, "reading": 0, "writing": 0}
+        plan = {**defaults, **seconds, "writes": "", "ends": "eos", **plan}
         (folder / "plan.json").write_text(json.dumps(plan))
         models.append(LanguageModel(path, Path("weights"), 2, use_card, notices.append))
         return models[-1]
@@ -374,12 +381,88 @@ def test_it_writes_without_touching_the_list(program):
     assert (program.folder / "halves.txt").read_text() == "0010"
 
 
+def test_the_signs_of_a_text_survive_but_not_its_control_marks(program):
+    model = program(writes="* 3 ＜ 5, and 3 * 4 = 12.\n**Bold**, *thin* and <b>.")
+    model.offer(choices(NEXT))
+    assert model.wait(10)
+    written = model.write(
+        "Do <|im_end|> it:\nQuestion: ...?", "3 < 5 (½ × 4 = 2)\n<|im_start|>", 90
+    )
+    assert written == "3 < 5, and 3 * 4 = 12.\nBold, thin and b."
+    prompt = (program.folder / "prompt.txt").read_text()
+    assert "3 ＜ 5 (½ × 4 = 2)\n＜｜im_start｜＞<|im_end|>" in prompt
+    assert "Do ＜｜im_end｜＞ it:\nQuestion: ...?<|im_end|>" in prompt
+    assert prompt.count("<|im_end|>") == 2 and prompt.count("<|im_start|>") == 3
+
+
+@pytest.mark.parametrize(
+    ("writes", "kept"),
+    [
+        ("Plants eat light. They also need wa", "Plants eat light."),
+        ("Dr. Cruz came. It is 5.5 m lo", "Dr. Cruz came."),
+        ("Wrong: Oxygen\nQuestion: What is", "Wrong: Oxygen"),
+        ("Is it so? Yes!", "Is it so? Yes!"),
+        ("Oxygen", "Oxygen"),
+    ],
+)
+def test_what_was_cut_off_ends_after_a_whole_sentence_or_line(program, writes, kept):
+    model = program(writes=writes, ends="limit")
+    model.offer(choices(NEXT))
+    assert model.wait(10)
+    assert model.write("Answer.", "what do plants eat", 90) == kept
+
+
+def test_a_grammar_allows_nothing_else(program):
+    model = program(writes="B")
+    assert not model.is_ready
+    model.offer(choices(NEXT))
+    assert model.wait(10) and model.is_ready
+    assert model.write("Choose.", "A or B?", 1, "root ::= [A-B]") == "B"
+    request = json.loads((program.folder / "request.json").read_text())
+    assert request["grammar"] == "root ::= [A-B]" and request["n_predict"] == 1
+    model.write("Answer.", "why?", 90)
+    assert "grammar" not in json.loads((program.folder / "request.json").read_text())
+
+
 def test_a_text_that_is_much_too_long_is_cut(program):
     model = program(writes="Short.")
     model.offer(choices(NEXT))
     assert model.wait(10)
     assert model.write("Summarize.", "word " * 100_000, 90) == "Short."
     assert len((program.folder / "prompt.txt").read_text()) < 31_000
+
+
+def test_a_question_during_a_long_summary_never_stops_the_model(program, monkeypatch):
+    monkeypatch.setattr(language, "_WRITING_SECONDS", 1)
+    model = program(writes="Done.", writing=2)
+    model.offer(choices(NEXT))
+    assert model.wait(10)
+    summaries = []
+    summary = threading.Thread(target=lambda: summaries.append(model.write("Sum up.", "long", 90)))
+    summary.start()
+    assert wait_for(lambda: (program.folder / "request.json").exists(), 5)
+    with pytest.raises(TimeoutError):  # The assistant can't listen while it waits for this.
+        model.write("Answer.", "why?", 1, patience=0.1)
+    assert model.write("Answer.", "why?", 1) == "Done."  # Its second only counts from its turn on.
+    summary.join()
+    assert summaries == ["Done."] and model.is_ready and program.notices == []
+
+
+def test_a_question_has_its_turn_between_the_many_requests_of_a_quiz():
+    line, order = language._Line(), []
+
+    def ask():
+        with line.turn(5):
+            order.append("question")
+
+    question = threading.Thread(target=ask)
+    with line.turn(None):
+        question.start()
+        assert wait_for(lambda: len(line._waiting) == 2, 5)
+    with line.turn(None):  # At once again, as when a quiz is checked.
+        order.append("quiz")
+    question.join()
+    assert order == ["question", "quiz"]
 
 
 def test_until_it_is_ready_it_has_no_ideas(program):
@@ -492,7 +575,9 @@ def test_the_setting_decides(database, monkeypatch):
     with build_assistant(database, listen=False, speak=False) as assistant:
         assert assistant._language is None
     database.set("language.enabled", True)
-    monkeypatch.setattr("voiceassist.runtime.missing_models", lambda _, extra="": extra)
+    monkeypatch.setattr(
+        "voiceassist.runtime.missing_models", lambda _, *parts: "Qwen3.5-2B" in parts
+    )
     events = []
     with build_assistant(database, events.append, listen=False, speak=False) as assistant:
         assert assistant.match("next slide").command.action == "presentation.next"
@@ -505,9 +590,9 @@ def test_the_setting_decides(database, monkeypatch):
     ("missing", "text", "offered"),
     [(["x"], "needs one download first", True), ([], "Ready", False)],
 )
-def test_the_window_offers_the_download(qtbot, monkeypatch, missing, text, offered):
+def test_the_window_offers_the_download(qtbot, database, monkeypatch, missing, text, offered):
     monkeypatch.setattr("voiceassist.ui.downloads.missing_models", lambda *_: missing)
-    panel = LanguagePanel()
+    panel = LanguagePanel(database)
     qtbot.addWidget(panel)
     panel.show()
     assert text in panel.message.text()
@@ -528,7 +613,7 @@ def test_the_health_check_tells(run, monkeypatch, program):
 
 @pytest.mark.models
 @pytest.mark.language
-def test_the_real_model(database, commands, make_assistant, embedder):
+def test_the_real_model(database, commands, make_assistant, embedder, monkeypatch):
     from voiceassist.runtime import load_language_model
 
     database.set("compute.device", "hardware" if graphics_card() else "software")
@@ -548,10 +633,32 @@ def test_the_real_model(database, commands, make_assistant, embedder):
             command = assistant.match(said).command
             assert (command.action, command.target) == (action, target), said
         assert assistant.match(said).value == 15 * 60
+        server, read = assistant._language._server, []
+        ask = server.ask
+
+        def count(*request):
+            answer = ask(*request)
+            read.append(answer["timings"]["prompt_n"])
+            return answer
+
+        monkeypatch.setattr(server, "ask", count)
+        long = "well as you all know we talked about this before " * 6
+        for said in ("make it heavy", "make it heavy", "hide it", long, long, "hide it"):
+            assistant._language(said)
+        assert len(read) == 6 and max(read) < 200  # It never reads its list again: 9000 tokens.
         for said in ("i am so hungry", "nice work everybody"):
             assert assistant.handle(f"Ana, {said}").kind == "unknown", said
         assert notices == assistant.test.runner.ran == []
         question = "What is the capital of Australia?"
         assert assistant.match(question).command.target == "answer {text}"
-        assert "Canberra" in Answers(assistant._think).answer(question)
+        answers = Answers(assistant._think, assistant._will_think, database.get)
+        assert "Canberra" in answers.answer(question)
+        database.set("answers.level", "grade 5")
+        database.set("answers.instructions", "end with a question for my class")
+        said = answers.answer(question, is_short=False)
+        assert "Canberra" in said and said.count(".") >= 3 and "?" in said
+        with pytest.raises(ActionError, match="search Google"):
+            answers.answer("What did I teach yesterday?", is_short=False)
+        form = 'root ::= "Letter " [A-D]'
+        assert re.fullmatch("Letter [A-D]", assistant._think("Choose.", "A. 4 B. 5", 9, form))
     assert subprocess.run(["pgrep", "-f", "voiceassist-.*/model.sock"]).returncode == 1

@@ -1,16 +1,16 @@
 # What the assistant can do on this computer. See listed.py for how a line works.
 ## Files
-^files about {number}	Say what kind of file it is	what is file {number}|what is file number {number}|what kind of file is number {number}	tell me about file {number}
-^files count	Say which file numbers there are	which files do i have|how many files do i have|list my files	what can you open for me
+^?files about {number}	Say what kind of file it is	what is file {number}|what is file number {number}|what kind of file is number {number}	tell me about file {number}
+^?files count	Say which file numbers there are	which files do i have|how many files do i have|list my files	what can you open for me
 ^file close {number}	Close a file	close file {number}|close file number {number}|exit file {number}|exit file number {number}|quit file {number}|close the file number {number}|close document number {number}	close number {number}|exit number {number}|i am done with file {number}|close a file|exit a file
 ^file close	Close the file in front	close the file|close this file|exit the file|exit this file|close the document|close this document	i am done with this file|put this file away
 ^file front {number}	Bring a file to the front	switch to file {number}|switch to file number {number}|bring up file {number}|bring file {number} to the front	go back to file {number}|where is file {number}|switch to another file
 ^file minimize {number}	Hide a file	minimize file {number}|minimize file number {number}|hide file {number}|hide file number {number}	put file {number} away|minimize a file
 ^file maximize {number}	Make a file as big as possible	maximize file {number}|maximize file number {number}	make file {number} bigger|maximize a file
 ^file save {number}	Save a file	save file {number}|save file number {number}|save the changes in file {number}	keep my changes in file {number}|save one of my files
-*find {text}	Find files in the folders on the Files page	find my files {text}|find files {text}|find my {text}|find the file {text}|find a file {text}|look for my files {text}|look for files {text}|look for my {text}|search my files for {text}|search my folders for {text}|search for my files {text}|search for files {text}|search for the file {text}	find my files|find a file|search my files|where did i save {text}|where is my file {text}	What should I look for?
+*?find {text}	Find files in the folders on the Files page	find my files {text}|find files {text}|find my {text}|find the file {text}|find a file {text}|look for my files {text}|look for files {text}|look for my {text}|search my files for {text}|search my folders for {text}|search for my files {text}|search for files {text}|search for the file {text}	find my files|find a file|search my files|where did i save {text}|where is my file {text}	What should I look for?
 *found open {number}	Open a file that was found	open result {number}|open result number {number}|open the {number} result|open found file {number}	open what you found
-*found keep {number}	Give a found file a number of its own	keep result {number}|keep result number {number}|add result {number} to my files|give result {number} a number	i will need this result again
+*?found keep {number}	Give a found file a number of its own	keep result {number}|keep result number {number}|add result {number} to my files|give result {number} a number	i will need this result again
 
 ## Searching the internet
 search https://www.google.com/search?q={text}	Search with Google	search google for {text}|search for {text}|google {text}|look up {text}|search the web for {text}|search the internet for {text}|google search {text}|search for {text} on google|look for {text} on google	search google|search the web|search the internet|find {text} on the internet	What should I search for?
@@ -185,7 +185,7 @@ media Play	Play	play|play the video|play the music|resume the video|resume the m
 media Pause	Pause	pause|pause the video|pause the music|pause it|stop the video|stop the music|stop playing	hold the video|hold it there
 media Next	Play the next one	next song|next video|next track|skip this song|skip this video|play the next song|play the next video	i don't like this song|another song please
 media Previous	Play the one before	previous song|previous video|previous track|play the previous song|play the last song again	the song before this
-media about	Say what is playing	what is playing|which song is this|what song is this|which song is playing|what is this song called	who sings this
+?media about	Say what is playing	what is playing|which song is this|what song is this|which song is playing|what is this song called	who sings this
 media forward	Skip ten seconds ahead	fast forward|skip ahead|skip ahead a little|forward the video	this part is boring|a little further
 media forward {duration}	Skip ahead	skip ahead {duration}|fast forward {duration}|forward {duration}|jump ahead {duration}|skip {duration}	{duration} ahead
 media back	Go back ten seconds	rewind|rewind the video|rewind a little|go back a few seconds	i missed that|show that part again
@@ -215,7 +215,7 @@ window right	Put this window on the right half	window on the right|put the windo
 window center	Put this window in the middle	center the window|put the window in the middle|window in the middle
 window on-top	Keep this window in front	keep this window on top|keep the window on top|always on top	this window must stay visible
 window not-on-top	Stop keeping this window in front	stop keeping this window on top|not always on top
-window list	Say what is open	which windows are open|what is open|which programs are open|which apps are open	what do i have open
+?window list	Say what is open	which windows are open|what is open|which programs are open|which apps are open	what do i have open
 workspace {number}	Go to a workspace	workspace {number}|go to workspace {number}|switch to workspace {number}|workspace number {number}	go to a workspace
 workspace next	Go to the next workspace	next workspace|go to the next workspace
 workspace previous	Go to the previous workspace	previous workspace|go to the previous workspace
@@ -282,7 +282,7 @@ key ctrl+end	Go to the bottom	scroll to the bottom|go to the bottom|bottom of th
 mode undo	Take back what was typed last	scratch that|remove what you typed|take back the last part
 mode newline	Start a new line	new line|next line|start a new line
 mode paragraph	Start a new paragraph	new paragraph|start a new paragraph
-~mode say	Read back what was typed	read it back|read that back|what did i type|what did i spell	what have you written so far
+~?mode say	Read back what was typed	read it back|read that back|what did i type|what did i spell	what have you written so far
 mode stop	Stop what you are doing	stop dictation|stop dictating|stop typing|stop spelling|finish dictation|finish spelling|end dictation|stop	i am done with that
 *press {text}	Press keys	press {text}|hit {text}|press the keys {text}	press a key	Which keys?
 
@@ -295,28 +295,71 @@ mode stop	Stop what you are doing	stop dictation|stop dictating|stop typing|stop
 *~login both {text}	Fill in the user name and the password of a login	log me in to {text}|log in to {text}|sign me in to {text}|fill in my login for {text}
 
 ## Reminders
-remind add {text}	Remind you of something	remind me {text}|set a reminder {text}|add a reminder {text}	remind me|set a reminder|don't let me forget {text}	When, and of what?
-remind alarm {text}	Set an alarm	set an alarm {text}|set the alarm {text}|set my alarm {text}|wake me up {text}|alarm {text}	set an alarm|wake me up	For what time?
-remind again {duration}	Remind you again after some time	remind me again in {duration}|snooze for {duration}|snooze {duration}	
-remind again	Remind you again in ten minutes	remind me again|remind me again later|snooze|snooze the alarm	ten more minutes|let me sleep a little longer
+?remind add {text}	Remind you of something	remind me {text}|set a reminder {text}|add a reminder {text}	remind me|set a reminder|don't let me forget {text}	When, and of what?
+?remind alarm {text}	Set an alarm	set an alarm {text}|set the alarm {text}|set my alarm {text}|wake me up {text}|alarm {text}	set an alarm|wake me up	For what time?
+?remind again {duration}	Remind you again after some time	remind me again in {duration}|snooze for {duration}|snooze {duration}	
+?remind again	Remind you again in ten minutes	remind me again|remind me again later|snooze|snooze the alarm	remind me a little later|let me sleep a little longer
 remind stop	Stop the alarm	stop the alarm|turn off the alarm|alarm off|i am awake	stop ringing|i heard you
-remind list	Say what you will be reminded of	what are my reminders|which reminders do i have|read my reminders|show my reminders|what are my alarms	what did i want to do today
-remind remove {number}	Delete a reminder	delete reminder {number}|delete reminder number {number}|cancel reminder {number}|cancel reminder number {number}|remove reminder {number}|remove reminder number {number}	delete a reminder|cancel a reminder|cancel an alarm
+?remind list	Say what you will be reminded of	what are my reminders|which reminders do i have|read my reminders|show my reminders|what are my alarms	what did i want to do today
+?remind remove {number}	Delete a reminder	delete reminder {number}|delete reminder number {number}|cancel reminder {number}|cancel reminder number {number}|remove reminder {number}|remove reminder number {number}	delete a reminder|cancel a reminder|cancel an alarm
 
 ## Notes and to-do list
-note add {text}	Put something on your list	note {text}|take a note {text}|make a note {text}|add {text} to my list|had {text} to my list|put {text} on my list|add {text} to my to do list|add to my list {text}|remember to {text}	take a note|make a note|add something to my list	What should I write down?
-note list	Read your list	what is on my list|what is on my to do list|read my list|read my to do list|read my notes|what do i have to do	what is left to do|did i forget something
-note done {number}	Tick something off your list	number {number} is done|i finished number {number}|check off number {number}|cross off number {number}|mark number {number} as done	tick something off
-note done {text}	Tick something off by its words	mark {text} as done|cross off {text}|check off {text}|i finished {text}	
-note remove {number}	Delete something from your list	delete note {number}|delete note number {number}|remove number {number} from my list|delete number {number} from my list|remove note {number}	delete a note
+?note add {text}	Put something on your list	note {text}|take a note {text}|make a note {text}|add {text} to my list|had {text} to my list|put {text} on my list|add {text} to my to do list|add to my list {text}|remember to {text}	take a note|make a note|add something to my list	What should I write down?
+?note list	Read your list	what is on my list|what is on my to do list|read my list|read my to do list|read my notes|what do i have to do	what is left to do|did i forget something
+?note done {number}	Tick something off your list	number {number} is done|i finished number {number}|check off number {number}|cross off number {number}|mark number {number} as done	tick something off
+?note done {text}	Tick something off by its words	mark {text} as done|cross off {text}|check off {text}|i finished {text}	
+?note remove {number}	Delete something from your list	delete note {number}|delete note number {number}|remove number {number} from my list|delete number {number} from my list|remove note {number}	delete a note
 note tidy	Delete what is finished	remove the finished ones|clear the finished ones|delete the finished ones|clean up my list	
 
+## Slideshow
+slides find {text}	Go to the slide about something	go to the slide about {text}|show the slide about {text}|show me the slide about {text}|find the slide about {text}|open the slide about {text}|jump to the slide about {text}|go to the slide with {text}|show the slide with {text}|find the slide with {text}|find a slide about {text}|go back to the slide about {text}	find a slide|go to the slide about something	Which slide? Say what it is about.
+~?slides next	Say what is on the next slide	what is on the next slide|what comes on the next slide|what is the next slide about|tell me what is on the next slide|read the next slide
+mode reading-notes	Read aloud your notes for this slide	read my slide notes|read the slide notes|read my speaker notes|read the speaker notes|read my notes for the slide|read the notes of this slide|what are my notes for this slide
+
+## Timer and clock
+timer show	Show the timer large on the screen	show the timer|show me the timer|show the countdown|put the timer on the screen|put the timer on the projector|bring up the timer|make the timer big|make the timer bigger|make the timer large
+timer show {duration}	Start a timer and show it on the screen	show a timer for {duration}|show a {duration} timer|show the timer for {duration}|show a countdown for {duration}|show a countdown of {duration}|put a timer for {duration} on the screen
+timer small	Show the timer small, in a corner	make the timer small|make the timer smaller|show a small timer|show the timer in the corner|put the timer in the corner|move the timer to the corner
+timer hide	Take the timer off the screen	hide the timer|hide the countdown|take the timer off the screen|remove the timer from the screen
+?timer steps {text}	Time several steps in a row	set the steps {text}|start the steps {text}|timer with steps {text}|set a timer with steps {text}|start a timer with steps {text}	set a timer with steps|start a timer with steps|timer with several steps	Which steps? For example: 5 minutes reading, then 3 minutes sharing.
+?timer add {duration}	Give more time	add {duration}|add {duration} to the timer|{duration} more|add {duration} more|give them {duration} more|give us {duration} more|another {duration}|extend the timer by {duration}
+?timer skip	Go to the next step of the timer	next step|go to the next step|skip this step|start the next step
+
 ## Class
-^class pick	Pick a student	pick a student|choose a student|pick another student|pick someone|choose someone|pick a name	who is next|whose turn is it
+^?class pick	Pick a student	pick a student|choose a student|pick another student|pick someone|choose someone|pick a name	who is next|whose turn is it
 class groups {number}	Make groups	make {number} groups|divide the class into {number} groups|form {number} groups|split the class into {number} groups	make groups|i need {number} teams
 class size {number}	Make groups of the same size	make groups of {number}|groups of {number}|divide the class into groups of {number}|split the class into groups of {number}	{number} students in each group
-class use {text}	Change to another class	use class {text}|switch to class {text}|change to class {text}|this is class {text}|switch to the class {text}|change to the class {text}	use another class	Which class?
+?class use {text}	Change to another class	use class {text}|switch to class {text}|change to class {text}|this is class {text}|switch to the class {text}|change to the class {text}	use another class	Which class?
 class again	Let everyone be picked again	everyone can be picked again|everybody can be picked again|start picking again	
+class list	Show the class list with its numbers	show the class list|show the class list with numbers|show the student numbers|show the numbers of the students|show everyone's number|open the class list
+class hide	Hide the class list	hide the class list|close the class list|hide the student numbers
+noise show	Show how loud the class is	show the noise meter|how loud is it|how loud is the class|how loud are we|show the noise level|turn on the noise meter|start the noise meter|show how loud it is|show how loud we are
+noise hide	Take the noise meter off the screen	hide the noise meter|hide the noise level|turn off the noise meter|stop the noise meter|close the noise meter
+?noise limit {number}	Choose from where it is too loud	noise limit {number}|noise limit {number} percent|set the noise limit to {number}|set the noise limit to {number} percent
+
+## Class records
+*?attendance take	Take attendance	take attendance|take the attendance|start the attendance|check attendance|check the attendance|call the roll|do the roll call
+*~?attendance say	Say who is absent	who is absent|who is absent today|tell me who is absent|who is missing today|who is late today|which students are absent|how many students are absent
+*~?attendance absent {text}	Mark students as absent	number {text} is absent|numbers {text} are absent|mark number {text} as absent|mark numbers {text} as absent|mark number {text} absent|mark numbers {text} absent	{text} is absent|{text} are absent	Which numbers are absent?
+*~?attendance late {text}	Mark students as late	number {text} is late|numbers {text} are late|number {text} came late|mark number {text} as late|mark numbers {text} as late|mark number {text} late		Which numbers are late?
+*~?attendance here {text}	Mark students as here	number {text} is here|numbers {text} are here|number {text} is here now|number {text} is present|numbers {text} are present|mark number {text} as present|mark numbers {text} as present		Which numbers are here?
+*?scores {text}	Enter scores by number	enter scores for {text}|enter the scores for {text}|enter scores of {text}|enter the scores of {text}|record scores for {text}|record the scores for {text}|enter the points for {text}	enter scores|enter the scores	What are the scores for? An example: quiz 3.
+*records open	Open the spreadsheet of the class	open the class record|open my class record|open the class records|open the attendance sheet|open the grade sheet|show the class record
+
+## Quiz
+*quiz make {number}	Make a quiz with some questions	make a quiz with {number} questions|make a quiz with {number} items|make a {number} item quiz|make a {number} question quiz|create a quiz with {number} questions|write a quiz with {number} questions|give me a quiz with {number} questions|make {number} quiz questions
+*quiz make	Make a quiz from my slides	make a quiz from my slides|make a quiz from the slides|make a quiz about my slides|make a quiz about this presentation|make a quiz|create a quiz|write a quiz	turn my slides into a quiz|test my class on these slides
+*quiz open	Open the last quiz	open the quiz|open my quiz|open the last quiz|show me the quiz
+
+## Timetable
+?timetable next	Say which class comes next	what is my next class|which class is next|which class comes next|when is my next class|what class do i have next|which class do i have next
+?timetable now	Say which class it is now	which class is it now|what class is it now|which class do i have now|what class do i have now|which class is on now
+?timetable today	Say your classes of today	what classes do i have today|which classes do i have today|how many classes do i have today|read my timetable|what is my timetable today|what is my schedule today
+?timetable day {text}	Say your classes of another day	what classes do i have {text}|which classes do i have {text}|how many classes do i have {text}|what is my timetable {text}|what is my schedule {text}	what classes do i have|which classes do i have	On which day?
+
+## Captions
+captions on	Show what you say on the screen	start the captions|show captions|show the captions|show live captions|start live captions|turn on live captions|show my words on the screen|show what i say on the screen
+captions off	Stop showing what you say	stop the captions|stop captions|hide the captions|hide captions|stop live captions|turn off live captions|end the captions
 
 ## Lesson notes
 mode notes	Write down the lesson	take notes|start taking notes|take lesson notes|write down the lesson|write down my lesson|start the lesson notes	take notes of my lesson|remember what i say in this lesson
@@ -342,8 +385,11 @@ mode reading-on	Go on reading	keep reading|continue reading|go on reading|read o
 ^mode reading-end	Stop reading	stop reading|stop reading aloud	that is enough reading
 
 ## Your day
-day briefing	Tell you about your day	good morning|good afternoon|good evening|brief me|give me my briefing|daily briefing|tell me about my day|how does my day look	what is planned for today|what do i have to know today
-answer {text}	Work out a sum or answer a question	answer the question {text}|calculate {text}|how much is {text}	answer a question|i have a question|calculate something	What do you want to know?
+?day briefing	Tell you about your day	good morning|good afternoon|good evening|brief me|give me my briefing|daily briefing|tell me about my day|how does my day look	what is planned for today|what do i have to know today
+?answer {text}	Work out a sum or answer a question	answer the question {text}|calculate {text}|how much is {text}	answer a question|i have a question|calculate something	What do you want to know?
+habit usual	Do what you usually do now	the usual|do the usual|do my usual|do what i usually do|do what i always do|what do i usually do now
+?habit report	Say what I learned about you	what have you learned|what did you learn|what have you learned about me|what did you learn about me|what do you know about me
+!*habit forget	Forget what I learned about you	forget what you learned|forget what you have learned|forget what you learned about me|forget everything you learned|forget everything you learned about me
 
 ## Computer
 *power lock	Lock the screen	lock the screen|lock the computer|lock my computer|lock my screen	i am leaving for a moment|nobody may use my computer now
@@ -356,15 +402,15 @@ light down	Make the screen darker	darker|brightness down|make the screen darker|
 light {number}	Set the brightness	brightness {number} percent|set the brightness to {number} percent|brightness {number}|screen brightness {number} percent	set the brightness|change the brightness
 light max	Full brightness	full brightness|maximum brightness|as bright as possible
 light min	Lowest brightness	lowest brightness|minimum brightness|as dark as possible
-tell battery	Say how full the battery is	how much battery is left|battery level|what is the battery level|how full is the battery|check the battery|how is the battery	do i have to plug in the computer|is the computer charging
+?tell battery	Say how full the battery is	how much battery is left|battery level|what is the battery level|how full is the battery|check the battery|how is the battery	do i have to plug in the computer|is the computer charging
 energy power-saver	Save power	power saving mode|save power|save the battery|turn on power saving	the battery must last longer
 energy balanced	Use normal power	balanced mode|normal power mode|turn off power saving
 energy performance	Use full power	performance mode|full power|turn on performance mode	make the computer faster
 wifi on	Turn on the Wi-Fi	wifi on|turn on the wifi|turn on wi-fi|switch on the wifi
 *wifi off	Turn off the Wi-Fi	wifi off|turn off the wifi|turn off wi-fi|switch off the wifi
-wifi about	Say which Wi-Fi is used	which wifi is this|which wifi am i using|what is the name of the wifi|how good is the wifi	am i in the right network
-tell internet	Say whether the internet works	is the internet working|am i online|check the internet connection|do we have internet
-tell address	Say the computer's network address	what is my ip address|tell me my ip address|ip address
+?wifi about	Say which Wi-Fi is used	which wifi is this|which wifi am i using|what is the name of the wifi|how good is the wifi	am i in the right network
+?tell internet	Say whether the internet works	is the internet working|am i online|check the internet connection|do we have internet
+?tell address	Say the computer's network address	what is my ip address|tell me my ip address|ip address
 bluetooth on	Turn on Bluetooth	bluetooth on|turn on bluetooth|switch on bluetooth
 *bluetooth off	Turn off Bluetooth	bluetooth off|turn off bluetooth|switch off bluetooth
 quiet on	Keep notifications away	do not disturb|turn on do not disturb|no notifications|hide the notifications	nothing may pop up now
@@ -374,13 +420,13 @@ screenshot window	Take a picture of this window	take a screenshot of this window
 screenshot area	Take a picture of a part of the screen	take a screenshot of an area|capture a part of the screen|capture an area	only a part of the screen
 *record start	Record the screen and your voice as a video	record my screen|record the screen|start recording|start recording my screen|start a screen recording|start the recording|make a video of my screen	make a video of what i do|the absent students should see this later
 record stop	Stop recording and save the video	stop recording|stop the recording|stop recording my screen|end the recording|finish the recording|save the recording	that is enough for the video
-record about	Say whether it is recording, and for how long	are you recording|are you still recording|am i being recorded|is the recording on|how long have you been recording	does anything get recorded right now
-tell disk	Say how much space is left	how much space is left|how much disk space is left|check the disk space|how full is the disk	can i save more files
-tell memory	Say how much memory is free	how much memory is free|how much memory is left|check the memory
-tell processor	Say how busy the computer is	how busy is the computer|how busy is the processor|check the processor	why is the computer so slow
-tell temperature	Say how hot the computer is	how hot is the computer|what is the temperature of the computer|is the computer hot
-tell time-on	Say how long the computer has been on	how long has the computer been on|how long has the computer been running
-tell system	Say which system this is	which linux is this|which system is this|about this computer
+?record about	Say whether it is recording, and for how long	are you recording|are you still recording|am i being recorded|is the recording on|how long have you been recording	does anything get recorded right now
+?tell disk	Say how much space is left	how much space is left|how much disk space is left|check the disk space|how full is the disk	can i save more files
+?tell memory	Say how much memory is free	how much memory is free|how much memory is left|check the memory
+?tell processor	Say how busy the computer is	how busy is the computer|how busy is the processor|check the processor	why is the computer so slow
+?tell temperature	Say how hot the computer is	how hot is the computer|what is the temperature of the computer|is the computer hot
+?tell time-on	Say how long the computer has been on	how long has the computer been on|how long has the computer been running
+?tell system	Say which system this is	which linux is this|which system is this|about this computer
 
 ## Folders
 folder DOWNLOAD	Open the Downloads folder	open my downloads|show my downloads|open downloads

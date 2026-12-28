@@ -3,38 +3,57 @@ import os
 import queue
 import shutil
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import sounddevice
 
-from voiceassist import cli
+from voiceassist import cli, models, runtime
 from voiceassist.actions.abilities import Abilities
+from voiceassist.actions.captions import Captions
 from voiceassist.actions.computer import Computer
 from voiceassist.actions.desktop import Window
 from voiceassist.actions.errors import ActionError
 from voiceassist.actions.files import FILES, NumberedFile
 from voiceassist.actions.library import Library
-from voiceassist.audio.recorder import FRAME
+from voiceassist.actions.runner import ActionRunner
+from voiceassist.audio.recorder import FRAME, SentenceSplitter
+from voiceassist.audio.transcriber import SAMPLE_RATE
 from voiceassist.core.assistant import Assistant
 from voiceassist.core.commands import load_commands
 from voiceassist.core.matcher import Matcher
+from voiceassist.core.recognition import Recognized
+from voiceassist.core.rights import CAREFUL, EVERYTHING, SLIDES
+from voiceassist.model_list import BASIC
 from voiceassist.models import missing_models
 from voiceassist.paths import PROJECT_ROOT
-from voiceassist.storage.database import Database
+from voiceassist.storage.database import Database, SavedVoice
 from voiceassist.storage.shelf import Shelf
 
 MODELS = PROJECT_ROOT / "data" / "models"
 COMMANDS = Path(__file__).with_name("commands.json")
+# What the tests with these marks need. The key is also what `setup` calls it.
+NEEDED = {
+    "models": (BASIC, "whisper-small.en", "en_US-hfc_female-medium"),
+    "recognition": ("recognition",),
+    "gpu": ("gpu",),
+    "language": ("Qwen3.5-2B",),
+    "filipino": ("whisper-large-v3-turbo",),
+}
 
 
 def pytest_collection_modifyitems(items):
-    for marker in ("models", "recognition", "gpu", "language"):
-        extra = "" if marker == "models" else marker
-        if not missing_models(MODELS, extra):
+    for marker, parts in NEEDED.items():
+        if not missing_models(MODELS, *parts):
             continue
-        skip = pytest.mark.skip(reason=f"run: python -m voiceassist setup {extra}")
+        how = {"models": "setup", "filipino": f"model get {parts[0]}"}.get(
+            marker, f"setup {marker}"
+        )
+        skip = pytest.mark.skip(reason=f"run: python -m voiceassist {how}")
         for item in items:
             if marker in item.keywords:
                 item.add_marker(skip)
@@ -47,6 +66,22 @@ def no_real_screen(request, monkeypatch):
     if not {"impress", "screen"} & set(request.keywords):
         monkeypatch.delenv("DISPLAY", raising=False)
         monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def the_real_models_stay(monkeypatch):
+    """No test may download to, or delete from, the models of whoever runs it."""
+
+    def guard(work):
+        def guarded(folder, *parts, **options):
+            assert Path(folder).resolve() != MODELS.resolve(), "A test wanted to change the models"
+            return work(folder, *parts, **options)
+
+        return guarded
+
+    monkeypatch.setattr("voiceassist.runtime.delete_model", guard(models.delete_model))
+    for module in ("cli", "ui.engine"):
+        monkeypatch.setattr(f"voiceassist.{module}.download_models", guard(models.download_models))
 
 
 def word_vectors(sentences):
@@ -63,10 +98,11 @@ def word_vectors(sentences):
 class FakeRunner:
     """Writes down what it is asked to do."""
 
-    is_timer_running = is_ringing = is_writing = False
+    is_timer_running = is_ringing = is_writing = is_busy = False
 
     def __init__(self):
         self.abilities = Abilities()
+        self.captions = Captions(lambda _: None, lambda: True)
         self.ran = []
         self.error = None
         self.mode = None
@@ -84,6 +120,11 @@ class FakeRunner:
 
     def reminder(self):
         return ""
+
+    warning = reminder
+
+    def lesson(self):
+        return None
 
     def stop_ringing(self):
         self.is_ringing = False
@@ -141,6 +182,20 @@ class FakeDesktop:
         return lambda *values: self.done.append((name, *values))
 
 
+class FakeImpress:
+    """Stands in for LibreOffice, and writes down what it is asked to do."""
+
+    def __init__(self):
+        self.done = []
+
+    def __getattr__(self, name):
+        def call(*values):
+            self.done.append((name, *values))
+            return 4 if name == "skip" else None  # the number of the slide it shows
+
+        return call
+
+
 def make_computer(
     database,
     desktop,
@@ -161,14 +216,78 @@ def window(kind, title="", number=1):
 
 
 class FakeSpeaker:
-    def __init__(self):
-        self.said = []
+    """`is_away` is whether the speaker that was chosen is not connected."""
 
-    def say(self, text, _speed, _volume):
+    def __init__(self):
+        self.said, self.beeps, self.is_away = [], [], False
+
+    def say(self, text, _speed, _volume, anywhere=False):
+        if not anywhere:
+            self.check()
         self.said.append(text)
+
+    def beep(self, beep, _volume):
+        self.check()
+        self.beeps.append(beep)
+
+    def check(self):
+        if self.is_away:
+            raise ConnectionError("The speaker for my voice isn't connected")
 
     def hush(self):
         pass
+
+
+class FakeStream:
+    """Plays what it gets like a sound card, but in silence and ten times as fast.
+
+    `opened` are all of them, and `lose_after` is after how many seconds they lose their speaker.
+    """
+
+    opened, lose_after = [], None
+
+    def __init__(self, rate, channels, dtype, device, latency):
+        assert (channels, dtype) == (1, "float32")
+        self.rate, self.device, self._buffer = rate, device, int(rate * latency)
+        self.options = os.environ.get("PIPEWIRE_ALSA")
+        self.sound, self.cut_off, self.is_closed = np.zeros(0, np.float32), 0, False
+        self.opened.append(self)
+
+    def start(self):
+        self._begun = time.monotonic()
+
+    @property
+    def seconds(self):
+        return (time.monotonic() - self._begun) * 10
+
+    @property
+    def _waiting(self):
+        return max(0, self.sound.size - int(self.seconds * self.rate))
+
+    @property
+    def write_available(self):
+        if self.lose_after is not None and self.seconds > self.lose_after:
+            raise sounddevice.PortAudioError("lost")
+        return self._buffer - self._waiting
+
+    def write(self, block):
+        assert block.size <= self.write_available, "This would wait forever without a speaker"
+        self.sound = np.append(self.sound, block)
+
+    def abort(self):
+        self.cut_off = self._waiting
+
+    def close(self):
+        self.is_closed = True
+
+
+@pytest.fixture
+def streams(monkeypatch):
+    """Everything that is played, instead of the real sound."""
+    monkeypatch.setattr(FakeStream, "opened", [])
+    monkeypatch.setattr(FakeStream, "lose_after", None)
+    monkeypatch.setattr(sounddevice, "OutputStream", FakeStream)
+    return FakeStream.opened
 
 
 class Clock:
@@ -239,9 +358,9 @@ def files(database, tmp_path):
 
 @pytest.fixture
 def make_assistant(database, commands):
-    def make(embed=word_vectors, **extra):
+    def make(embed=word_vectors, runner=None, **extra):
         events, clock = [], Clock()
-        runner, speaker = FakeRunner(), FakeSpeaker()
+        runner, speaker = runner or FakeRunner(), FakeSpeaker()
         matcher = Matcher(embed, 0.72, 0.60)
         assistant = Assistant(
             database,
@@ -259,6 +378,68 @@ def make_assistant(database, commands):
         return assistant
 
     return make
+
+
+@pytest.fixture
+def assistants(make_assistant, monkeypatch):
+    """What the window starts in place of real assistants. They hear nothing."""
+    built = []
+
+    def build(_database, on_event, speak, asleep):
+        assistant = make_assistant(asleep=asleep, may_be_called=lambda *_: False)
+        assistant._emit = on_event
+        built.append(assistant)
+        return assistant
+
+    def listen(assistant, _database):
+        assistant.run(FakeMicrophone(), SentenceSplitter(first_sample, pause_ms=320))
+
+    monkeypatch.setattr(runtime, "build_assistant", build)
+    monkeypatch.setattr(runtime, "listen", listen)
+    return built
+
+
+@pytest.fixture
+def teacher(make_assistant, database, menu):
+    """An assistant that hears saved voices, and carries out what they say.
+
+    `say` gives it a sentence, and returns what the window was told. Jonah and Mia only help.
+    """
+    for name, rights in (("Clent", EVERYTHING), ("Jonah", SLIDES), ("Mia", CAREFUL)):
+        database.save_voice(SavedVoice(name, "test", b"", rights=rights))
+    database.set("recognition.mode", "voice")
+    said = SimpleNamespace(text="", by="Clent", is_sure=True)
+
+    def recognize(_audio, _short):
+        return Recognized(said.by, accepted=bool(said.by), is_sure=said.is_sure)
+
+    recognize.reload = lambda: None
+    impress, desktop = FakeImpress(), FakeDesktop(window("notes", "My lesson"))
+    assistant = make_assistant(
+        runner=ActionRunner(database, impress, desktop=desktop, show=lambda e: events.append(e)),
+        library=Library(database),
+        others=Matcher(word_vectors, 0.72, 0.60),
+        transcribe=lambda _: said.text,
+        recognize=recognize,
+        may_be_called=lambda *_: False,
+    )
+    events = assistant.test.events
+
+    def say(text, by="Clent"):
+        said.text, said.by, said.is_sure = text, by, True
+        events.clear()
+        assistant._hear(np.zeros(SAMPLE_RATE, np.float32))
+        return list(events)
+
+    return SimpleNamespace(
+        say=say,
+        said=said,
+        assistant=assistant,
+        events=events,
+        speaker=assistant.test.speaker,
+        impress=impress,
+        desktop=desktop,
+    )
 
 
 @pytest.fixture

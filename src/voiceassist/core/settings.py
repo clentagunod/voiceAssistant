@@ -7,6 +7,8 @@ here is all it takes to make a new preference editable.
 from dataclasses import dataclass
 from typing import Any
 
+from voiceassist.model_list import LANGUAGE, SPEECH, models_for
+
 
 class SettingError(ValueError):
     """The setting name or value is not valid."""
@@ -23,8 +25,10 @@ class Setting:
     names: tuple[str, ...] = ()  # what the window shows for each choice, if not the value itself
     minimum: float | None = None
     maximum: float | None = None
+    longest: int | None = None  # letters
     needs_restart: bool = False
     hidden: bool = False
+    is_state: bool = False  # What the app remembers by itself. No profile or backup has it.
 
     def parse(self, value: Any) -> Any:
         """Convert a raw value to this setting's type, or raise SettingError."""
@@ -45,6 +49,8 @@ class Setting:
             raise SettingError(f"{self.key} must be at least {self.minimum}")
         if self.maximum is not None and not parsed <= self.maximum:
             raise SettingError(f"{self.key} must be at most {self.maximum}")
+        if self.longest is not None and len(parsed) > self.longest:
+            raise SettingError(f"{self.key} must have at most {self.longest} letters")
         if self.key == "assistant.name" and not parsed:
             raise SettingError("assistant.name cannot be empty")
         return parsed
@@ -61,7 +67,12 @@ class Setting:
         raise ValueError(value)
 
 
+def _state(key: str, default: Any, group: str, label: str) -> Setting:
+    return Setting(key, default, group, label, hidden=True, is_state=True)
+
+
 _KIND_NAMES = {bool: "yes/no value", int: "whole number", float: "number", str: "text"}
+_GRADES = range(1, 13)
 
 SETTINGS: tuple[Setting, ...] = (
     Setting(
@@ -147,6 +158,54 @@ SETTINGS: tuple[Setting, ...] = (
         needs_restart=True,
     ),
     Setting(
+        "language.model",
+        "Qwen3.5-2B",
+        "Free wording",
+        "AI model",
+        choices=tuple(model.key for model in models_for(LANGUAGE)),
+        needs_restart=True,
+        hidden=True,  # chosen on the Models page, like the next two
+    ),
+    Setting(
+        "answers.length",
+        "short",
+        "AI answers",
+        "Length of an answer",
+        "When you ask it something, such as “why is the sky blue”. This needs “Understand my own "
+        "words”. The longer the answer, the more mistakes it makes. “Stop” ends it in a pause.",
+        choices=("short", "detailed"),
+        names=("Short: one or two sentences", "Detailed: four to six sentences"),
+    ),
+    Setting(
+        "answers.level",
+        "anyone",
+        "AI answers",
+        "Explain it for",
+        "Answers and quizzes then use words that fit this grade.",
+        choices=("anyone", *(f"grade {number}" for number in _GRADES)),
+        names=("Anyone", *(f"Grade {number}" for number in _GRADES)),
+    ),
+    Setting(
+        "answers.instructions",
+        "",
+        "AI answers",
+        "Your wishes for every answer",
+        "In your own words, such as “end with a question for my class”. Ask for English only: its "
+        "Filipino is mostly wrong, and the voice can't read it. Leave this empty for no wishes.",
+        longest=300,
+    ),
+    Setting(
+        "learning.enabled",
+        True,
+        "Learning",
+        "Learn from what I do",
+        "After two times “yes” to the same question, it stops asking. If you do the same steps on "
+        "3 days, it suggests a routine. Everything stays on this computer. You can see and remove "
+        "it on the Organizer page, under Learned.",
+    ),
+    _state("learning.since", "", "Learning", "Look at the history after"),
+    _state("learning.told", "", "Learning", "Suggestion that was mentioned"),
+    Setting(
         "clicking.enabled",
         False,
         "Clicking",
@@ -155,8 +214,27 @@ SETTINGS: tuple[Setting, ...] = (
         "accessibility service, which tells me what is on the screen. Close and reopen programs "
         "that are already open, so that they notice it.",
     ),
-    Setting("clicking.turned_on", False, "Clicking", "Service turned on by this app", hidden=True),
-    Setting("voice.enabled", True, "Voice", "Speak replies"),
+    _state("clicking.turned_on", False, "Clicking", "Service turned on by this app"),
+    Setting(
+        "voice.enabled", True, "Voice", "Speak replies", "Other voices are on the Models page."
+    ),
+    Setting(
+        "voice.beeps",
+        False,
+        "Voice",
+        "Beep instead of speaking",
+        "A short beep when something worked, and a low one when I didn't understand you. With "
+        "“Speak replies” on, I still speak when a beep can't say it: an answer, a question, or "
+        "what went wrong.",
+    ),
+    Setting(
+        "audio.speaker",
+        "",
+        "Voice",
+        "Speaker for my voice",
+        "For example your headset, so that the class doesn't hear me. While it isn't connected, my "
+        "replies are only shown. Timers, alarms and reminders then use the default speaker.",
+    ),
     Setting("voice.speed", 1.0, "Voice", "Speed", minimum=0.5, maximum=2),
     Setting("voice.volume", 1.0, "Voice", "Volume", minimum=0, maximum=1),
     Setting(
@@ -166,6 +244,27 @@ SETTINGS: tuple[Setting, ...] = (
         "Voice file",
         "Name of a Piper voice in data/models/piper, without .onnx.",
         needs_restart=True,
+        hidden=True,
+    ),
+    Setting(
+        "speech.language",
+        "english",
+        "Microphone",
+        "What I speak",
+        "For dictation, lesson notes, captions and the phrases on your Commands page. The built-in "
+        "commands stay English. Filipino needs the model Large Turbo from the Models page.",
+        choices=("english", "filipino", "both"),
+        names=("English", "Filipino", "English and Filipino"),
+        needs_restart=True,
+    ),
+    Setting(
+        "whisper.model",
+        "whisper-small.en",
+        "Microphone",
+        "Model that understands speech",
+        choices=tuple(model.key for model in models_for(SPEECH)),
+        needs_restart=True,
+        hidden=True,
     ),
     Setting(
         "audio.microphone",
@@ -192,6 +291,18 @@ SETTINGS: tuple[Setting, ...] = (
         "For example, when the headset's battery is empty. It is used again when it returns.",
         choices=("default", "stop"),
         names=("Continue with the default microphone", "Stop listening"),
+        needs_restart=True,
+    ),
+    Setting(
+        "audio.quiet_limit",
+        0,
+        "Microphone",
+        "Ignore what is softer than (percent)",
+        "So that people who talk in the background don't disturb. Press Test above, see how loud "
+        "they are, and choose a number that is a little higher. You must be louder than that. 0 "
+        "listens to everyone.",
+        minimum=0,
+        maximum=90,
         needs_restart=True,
     ),
     Setting(
@@ -226,6 +337,14 @@ SETTINGS: tuple[Setting, ...] = (
         needs_restart=True,
     ),
     Setting(
+        "window.talk_bar",
+        False,
+        "Window",
+        "Show Talk and the command field",
+        "At the bottom of Home: a button to give one command without the name (Ctrl+Space), and a "
+        "field to type commands. Talk always shows if “Listen for commands” is set to button.",
+    ),
+    Setting(
         "window.live_words",
         True,
         "Window",
@@ -247,13 +366,45 @@ SETTINGS: tuple[Setting, ...] = (
         "Start with the computer",
         "It starts quietly when you log in, stays next to the clock and waits for its name.",
     ),
-    Setting("window.circle", "", "Window", "Position of the small circle", hidden=True),
+    _state("window.circle", "", "Window", "Position of the small circle"),
     Setting("window.hide_files", False, "Window", "Hide the names of the files", hidden=True),
-    Setting("class.current", 0, "Class", "Number of the class in use", hidden=True),
+    _state("class.current", 0, "Class", "Number of the class in use"),
+    _state("class.chosen_at", "", "Class", "When it was chosen"),
+    Setting(
+        "timer.warning",
+        1,
+        "Class",
+        "Warn before the timer ends (minutes)",
+        "It then says how much time is left. 0 turns this off. A timer that is shorter than twice "
+        "this time gets no warning.",
+        minimum=0,
+        maximum=30,
+    ),
+    Setting(
+        "noise.limit",
+        60,
+        "Class",
+        "Too loud from (percent)",
+        "Where the noise meter turns red. Try it once in your class, because every room and "
+        "microphone is different. “Noise limit 70” changes it as well.",
+        minimum=10,
+        maximum=100,
+    ),
+    Setting(
+        "window.projector",
+        "second",
+        "Class",
+        "Show large things on",
+        "The timer, the score, the noise meter and captions. Without a second screen, they are "
+        "always on the main one.",
+        choices=("second", "main"),
+        names=("The second screen, such as a projector", "The main screen"),
+    ),
     # Only read to bring over what an older version saved; see storage/upgrade.py.
-    Setting("lesson.active", "photosynthesis", "Lesson", "Active lesson", hidden=True),
+    _state("lesson.active", "photosynthesis", "Lesson", "Active lesson"),
 )
 
+PREFERENCES = tuple(setting for setting in SETTINGS if not setting.is_state)
 _BY_KEY = {setting.key: setting for setting in SETTINGS}
 
 

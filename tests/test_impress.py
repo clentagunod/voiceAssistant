@@ -16,9 +16,11 @@ from pathlib import Path
 import pytest
 
 from voiceassist.actions import impress as impress_module
+from voiceassist.actions.errors import ActionError
 from voiceassist.actions.impress import ImpressController, ImpressError, _aside
 from voiceassist.actions.impress import _state_of as state_of
 from voiceassist.actions.office import office_commands
+from voiceassist.actions.slides import Slides
 from voiceassist.system import run_tool, wait_for
 
 SLIDES = Path(__file__).with_name("slides.pptx")
@@ -202,6 +204,54 @@ def test_what_can_be_read_aloud(impress, deck):
 
 def _all_text(page):
     return [getattr(page.getByIndex(i), "String", "") for i in range(page.getCount())]
+
+
+def test_a_slide_is_found_by_what_is_written_on_it(impress, deck):
+    slides = Slides(impress)
+    with pytest.raises(ImpressError, match="No slideshow is running"):
+        slides.do("find", "chlorophyll")
+    impress.open(deck)
+    wait_for_slide(impress, 0)
+    assert slides.do("find", "chlorophyll") == "Slide 3."
+    wait_for_slide(impress, 2)
+    assert slides.do("next", None).startswith("What plants make. Sugar for energy.")
+    show = impress._running_show().getController()
+    second, page = show.getSlideByIndex(1), show.getSlideByIndex(0).getNotesPage()
+    second.Visible = False  # hidden, so "next slide" skips it from the next start on
+    impress.end()
+    assert wait_for(lambda: not impress._presented(impress._connect()), 5)
+    impress.open(deck)
+    wait_for_slide(impress, 0)
+    assert slides.do("next", None).startswith("What happens.")
+    with pytest.raises(ActionError, match="no notes"):
+        slides.notes()
+    for i in range(page.getCount()):
+        if page.getByIndex(i).getShapeType() == impress_module._NOTES_SHAPE:
+            page.getByIndex(i).String = "Show the leaf.\nAsk Ben."
+    assert slides.notes() == "Show the leaf.\nAsk Ben."
+    impress.last()
+    wait_for_slide(impress, 3)
+    with pytest.raises(ActionError, match="last slide"):
+        slides.do("next", None)
+
+
+def test_the_slides_for_a_quiz(impress, deck):
+    with pytest.raises(ImpressError, match="No presentation is open"):
+        impress.presentation()
+    impress.open(deck)
+    wait_for_slide(impress, 0)
+    slides = impress.presentation()  # while the slideshow runs
+    assert [number for number, _ in slides] == [1, 2, 3, 4]
+    assert "chlorophyll" in slides[2][1].text.lower() and slides[2][1].title
+    impress._running_show().getController().getSlideByIndex(1).Visible = False
+    impress.end()
+    assert wait_for(lambda: not impress._presented(impress._connect()), 5)
+    assert [number for number, _ in impress.presentation()] == [1, 3, 4]  # not the hidden one
+    impress.new("simpress")
+    assert [slide.text for _, slide in impress.presentation()] == [""]  # the one in use
+    impress.new("swriter")
+    with pytest.raises(ImpressError, match="Click on the one you mean"):
+        impress.presentation()
 
 
 def test_office_commands(impress, deck):

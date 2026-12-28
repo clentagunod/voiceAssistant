@@ -9,7 +9,9 @@ class Mode:
     # usual, and only the rest is for this mode.
     way_to_listen = ""
     is_private = False  # Never show or save what was said.
+    speaks = False  # Its answers are said aloud, and never shown or saved either.
     reads_aloud = False  # It hears its own voice, so "stop" is all that can be said to it.
+    being_read = ""  # what it reads aloud. Nobody has to say this as well.
     patience = 180.0  # It ends by itself after so many seconds without a word.
 
     @property

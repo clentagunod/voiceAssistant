@@ -112,13 +112,14 @@ _VERBS: list[set[str]] = [
 ]
 
 
-def wants_something_else(text: str, phrase: str, has_number: bool) -> bool:
+def wants_something_else(text: str, phrase: str, has_slot: bool) -> bool:
     """True if it begins with a verb that is missing in this phrase, also in other words.
 
-    A phrase with a number must have that verb. Others only must not begin with another one.
+    A phrase with a number or free text must have that verb. Others only must not begin with
+    another one.
     """
     mine, theirs = _verbs_at_the_start(text), _verbs_at_the_start(phrase)
-    return bool(mine) and (has_number or bool(theirs)) and mine.isdisjoint(phrase.split())
+    return bool(mine) and (has_slot or bool(theirs)) and mine.isdisjoint(phrase.split())
 
 
 def _verbs_at_the_start(text: str) -> set[str]:

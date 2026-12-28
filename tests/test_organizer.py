@@ -1,8 +1,10 @@
 """The Organizer page, used the way a person would."""
 
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
+from PySide6.QtCore import QTime
 
 from test_pages import ORGANIZER, answer, rows
 from voiceassist.actions import logins
@@ -10,8 +12,10 @@ from voiceassist.actions.classroom import CLASSES, CURRENT_CLASS, ClassList
 from voiceassist.actions.keyboard import TEXTS, SavedText
 from voiceassist.actions.logins import LOGINS, Login
 from voiceassist.actions.notes import NOTES, Note
+from voiceassist.actions.records import ATTENDANCE, SCORES, Attendance, ScoreSheet
 from voiceassist.actions.reminders import REMINDERS, Reminder
 from voiceassist.actions.routines import ROUTINES, Routine
+from voiceassist.actions.timetable import TIMETABLE, Lesson
 from voiceassist.core.assistant import Outcome
 from voiceassist.core.dates import When, find_when, say_when
 from voiceassist.storage.shelf import Shelf
@@ -40,7 +44,7 @@ def show(window, monkeypatch):
         tabs.setCurrentIndex([tabs.tabText(i) for i in range(tabs.count())].index(name))
         return tabs.currentWidget()
 
-    monkeypatch.setattr(organizer, "confirm", lambda _, question, __: not asked.append(question))
+    monkeypatch.setattr(organizer, "confirm", lambda _, question, *__: not asked.append(question))
     show.asked = asked
     return show
 
@@ -60,12 +64,16 @@ def fill_in(monkeypatch, **texts):
     return problems
 
 
-def test_every_tab_explains_itself_while_it_is_empty(show):
-    for name in ("Routines", "Reminders", "To-do list", "Classes", "Texts", "Logins"):
+def test_every_tab_explains_itself_while_it_is_empty(show, window):
+    names = [window.organizer.tabs.tabText(i) for i in range(window.organizer.tabs.count())]
+    assert len(names) == 9
+    for name in names:
         tab = show(name)
         assert tab.empty.isVisible() and tab.empty.text() and not tab.table.isVisible()
-        assert "Ana" in tab.explanation.text() or name == "Classes"
-        assert tab.add.isEnabled() and not any(b.isEnabled() for b in tab.for_chosen)
+        assert "Ana" in tab.explanation.text()
+        # What was learned, and the records, can only come from what was said.
+        assert tab.add.isVisible() == (name not in ("Records", "Learned"))
+        assert not any(button.isEnabled() for button in tab.for_chosen)
 
 
 def test_a_routine_is_checked_before_it_is_saved(show, database, monkeypatch):
@@ -191,6 +199,240 @@ def test_classes(show, database, monkeypatch):
     problems = fill_in(monkeypatch, **{"class": "8a", "students": "Eve"})
     tab.add.click()
     assert problems == ["There is already one called “8A”."]
+
+
+BEN, CARLA, DINO = STUDENTS = ["Ben Cruz", "Carla Diaz", "Dino Reyes"]
+
+
+@pytest.fixture
+def school(database, tmp_path, monkeypatch):
+    """A class with a lesson, attendance and scores."""
+    monkeypatch.setattr("voiceassist.actions.records.known_folder", lambda _: tmp_path)
+    shelves = SimpleNamespace(
+        classes=Shelf(database, CLASSES, ClassList),
+        timetable=Shelf(database, TIMETABLE, Lesson),
+        attendance=Shelf(database, ATTENDANCE, Attendance),
+        scores=Shelf(database, SCORES, ScoreSheet),
+        spreadsheet=tmp_path / "Class records" / "7B.ods",
+    )
+    shelves.classes.add(ClassList("7B", STUDENTS))
+    shelves.timetable.add(Lesson("7B", "0", "08:00", "09:00"))
+    shelves.attendance.add(Attendance("7B", "2026-12-21", STUDENTS, [BEN], [CARLA]))
+    shelves.scores.add(ScoreSheet("7B", "Quiz 1", "2026-12-22", 20, {BEN: 18}))
+    return shelves
+
+
+def test_a_class_with_a_new_name_keeps_its_records(show, school, monkeypatch):
+    tab = show("Classes")
+    tab.table.selectRow(0)
+    fill_in(monkeypatch, **{"class": "8B", "students": "Benjamin Cruz\nCarla Diaz\nDino Reyes"})
+    tab.edit.click()
+    (question,) = show.asked
+    assert question.startswith("“Ben Cruz” is now “Benjamin Cruz”. Is that the same person")
+    assert school.attendance.get(1).class_name == school.scores.get(1).class_name == "8B"
+    assert school.attendance.get(1).absent == ["Benjamin Cruz"]
+    assert school.scores.get(1).scores == {"Benjamin Cruz": 18}
+    assert school.timetable.get(1).class_name == "8B"
+
+
+@pytest.mark.parametrize(
+    ("students", "asks"),
+    [
+        (["Ana Abad", *STUDENTS], False),  # one more
+        ([BEN, CARLA], False),  # one less
+        ([DINO, BEN, CARLA], False),  # in another order
+        (["Eva Lim", CARLA, DINO], True),
+        (["Eva Lim", "Gil Tan", "Hana Uy", "Ian Go"], False),  # another class
+    ],
+)
+def test_other_students_never_get_old_records(show, school, monkeypatch, students, asks):
+    asked = []
+    monkeypatch.setattr(organizer, "confirm", lambda _, question, *__: bool(asked.append(question)))
+    tab = show("Classes")
+    tab.table.selectRow(0)
+    fill_in(monkeypatch, students="\n".join(students))
+    tab.edit.click()
+    assert bool(asked) == asks and school.classes.get(1).students == students
+    assert school.attendance.get(1).absent == [BEN] and school.scores.get(1).scores == {BEN: 18}
+
+
+def test_the_class_in_use_follows_the_timetable(show, database, school):
+    school.classes.add(ClassList("8A", ["Eva Lim"]))
+    tab = show("Classes")
+    assert [row[-1] for row in rows(tab.table)] == ["In use", ""]
+    tab.table.selectRow(1)
+    tab.for_chosen[0].click()  # "Use this class"
+    assert [row[-1] for row in rows(tab.table)] == ["", "In use"]
+
+
+# --- The timetable ----------------------------------------------------------------------------
+
+
+def lesson(monkeypatch, days="", begins="08:00", ends="09:00", offer="", **texts):
+    """Fills in a lesson and saves it. Returns what was wrong."""
+    problems = []
+
+    def type_(dialog):
+        fields = dialog.fields
+        for i in range(7):
+            fields["Days"].itemAt(i).widget().setChecked(str(i) in days)
+        fields["Begins at"].setTime(QTime.fromString(begins, "HH:mm"))
+        fields["Ends at"].setTime(QTime.fromString(ends, "HH:mm"))
+        fields["Class"].setCurrentText(texts.get("name", "7B"))
+        fields["About (optional)"].setText(texts.get("about", ""))
+        fields["When it begins, offer"].choose(offer)
+        problems.append(dialog.check())
+
+    answer(monkeypatch, EntryDialog, type_)
+    return problems
+
+
+def test_lessons_are_checked_before_they_are_saved(show, school, monkeypatch):
+    tab = show("Timetable")
+    for wrong, problem in (
+        ({"name": "", "days": "0"}, "Which class is it?"),
+        ({"days": ""}, "Tick at least one day."),
+        ({"days": "1", "begins": "10:00", "ends": "10:00"}, "It has to end after it begins."),
+        ({"name": "8A", "days": "01", "begins": "08:59", "ends": "09:30"}, "7B is on at the same"),
+    ):
+        problems = lesson(monkeypatch, **wrong)
+        tab.add.click()
+        assert problems[0].startswith(problem) and len(school.timetable.all()) == 1
+    lesson(monkeypatch, name=" 7b ", days="13", begins="13:00", ends="14:30", about="Room  3")
+    tab.add.click()
+    assert school.timetable.get(2) == Lesson("7B", "13", "13:00", "14:30", "Room 3")
+    assert rows(tab.table) == [
+        ["7B", "Mon", "8 AM to 9 AM", "", ""],
+        ["7B", "Tue, Thu", "1 PM to 2:30 PM", "Room 3", ""],
+    ]
+
+
+def test_a_lesson_can_be_changed_and_removed(show, database, school, monkeypatch):
+    Shelf(database, ROUTINES, Routine).add(Routine("Start class", ["next slide"]))
+    tab = show("Timetable")
+    tab.table.selectRow(0)
+    lesson(monkeypatch, days="0", begins="08:30", ends="09:30", offer="Start class")
+    tab.edit.click()  # It may overlap with what it was before.
+    assert school.timetable.get(1) == Lesson("7B", "0", "08:30", "09:30", "", "Start class")
+    routines = show("Routines")
+    routines.table.selectRow(0)
+    fill_in(monkeypatch, when="Begin the lesson")
+    routines.edit.click()
+    assert school.timetable.get(1).routine == "Begin the lesson"  # follows its new name
+    routines.table.selectRow(0)
+    routines.remove.click()
+    tab = show("Timetable")
+    assert rows(tab.table)[0][-1] == "Begin the lesson (is gone)"
+    tab.table.selectRow(0)
+    tab.remove.click()
+    assert show.asked[-1] == "Remove 7B on Mon at 8:30 AM?" and school.timetable.all() == []
+
+
+# --- Attendance and scores --------------------------------------------------------------------
+
+
+def edit_record(monkeypatch, tab, row, change):
+    """Opens the dialog of this row and changes something in it. Returns what was wrong."""
+    problems = []
+
+    def change_and_check(dialog):
+        change(dialog)
+        problems.append(dialog.check())
+
+    answer(monkeypatch, EntryDialog, change_and_check)
+    tab.table.selectRow(row)
+    tab.edit.click()
+    return problems[0]
+
+
+def test_records_only_show_how_many(show, school):
+    tab = show("Records")
+    assert rows(tab.table) == [
+        ["7B", "Quiz 1", "Dec 22, 2026", "1 score, out of 20"],
+        ["7B", "Attendance", "Dec 21, 2026", "1 absent, 1 late"],
+    ]
+
+
+def test_a_mistake_in_the_attendance_can_be_corrected(show, school, monkeypatch):
+    tab = show("Records")
+
+    def change(dialog):
+        students = dialog.fields["Students"]
+        assert [students.verticalHeaderItem(y).text() for y in range(3)] == STUDENTS
+        boxes = [students.cellWidget(y, 0) for y in range(3)]
+        assert [box.currentText() for box in boxes] == ["Absent", "Late", "Here"]
+        boxes[0].choose("here")
+        boxes[2].choose("absent")
+
+    assert edit_record(monkeypatch, tab, 1, change) == ""
+    assert school.attendance.get(1) == Attendance("7B", "2026-12-21", STUDENTS, [DINO], [CARLA])
+    assert school.spreadsheet.exists() and not tab.problem.isVisible()
+
+
+def test_scores_can_be_corrected(show, school, monkeypatch):
+    school.classes.put(1, ClassList("7B", ["Ana Abad", CARLA]))  # Ben and Dino have left.
+    school.scores.add(ScoreSheet("7B", "Quiz 2", "2026-12-20", 10, {BEN: 9}))
+    tab = show("Records")
+
+    def write(points=(), **texts):
+        def change(dialog):
+            students = dialog.fields["Students"]
+            names = [students.verticalHeaderItem(y).text() for y in range(students.rowCount())]
+            assert names == ["Ana Abad", CARLA, BEN]
+            for y, text in points:
+                students.item(y, 0).setText(text)
+            for name, text in texts.items():
+                dialog.fields[name.capitalize().replace("_", " ")].setText(text)
+
+        return edit_record(monkeypatch, tab, 0, change)
+
+    assert write([(0, "lots")]) == "The points of Ana Abad must be a number, such as 9.5."
+    assert write([(0, "-3")]).startswith("The points of Ana Abad must be a number")
+    assert write(points_possible="0").startswith("How many points were possible?")
+    assert write(name="  ") == "Give it a name, such as Quiz 3."
+    assert write(name="quiz two") == "There is already one called “Quiz 2”."
+    assert school.scores.get(1) == ScoreSheet("7B", "Quiz 1", "2026-12-22", 20, {BEN: 18})
+    # A comma is fine, and so is more than possible, as there are extra points sometimes.
+    assert write([(0, "17,5"), (1, "22"), (2, "")], name="First quiz") == ""
+    changed = ScoreSheet("7B", "First quiz", "2026-12-22", 20, {"Ana Abad": 17.5, CARLA: 22})
+    assert school.scores.get(1) == changed
+
+
+def test_records_can_be_removed_but_the_spreadsheet_stays(show, school):
+    tab = show("Records")
+    tab.table.selectRow(0)
+    tab.remove.click()
+    assert show.asked == ["Remove “Quiz 1” of 7B from Dec 22, 2026?"]
+    assert school.scores.all() == [] and school.spreadsheet.exists()
+    assert not tab.problem.isVisible()
+    tab.table.selectRow(0)
+    tab.remove.click()
+    assert school.attendance.all() == [] and tab.empty.isVisible()
+    assert "The spreadsheet of 7B is still in Documents/Class records" in tab.problem.text()
+
+
+def test_the_spreadsheet_opens_from_the_window(show, school, monkeypatch):
+    opened = []
+    monkeypatch.setattr(organizer, "desktop_open", opened.append)
+    tab = show("Records")
+    tab.table.selectRow(0)
+    tab.for_chosen[0].click()
+    assert opened == [str(school.spreadsheet)]
+
+    def fail(*_):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("voiceassist.actions.records.write_spreadsheet", fail)
+    tab.for_chosen[0].click()
+    assert tab.problem.text() == "I couldn't write the spreadsheet. Is the disk full?"
+    assert len(opened) == 1
+
+
+def test_the_records_follow_what_is_said(show, window, school):
+    tab = show("Records")
+    school.attendance.add(Attendance("7B", "2026-12-28", STUDENTS))
+    window.engine.event.emit(Outcome("done", "•••"))
+    assert rows(tab.table)[0] == ["7B", "Attendance", "Dec 28, 2026", "0 absent, 0 late"]
 
 
 def test_saved_texts(show, database, monkeypatch):

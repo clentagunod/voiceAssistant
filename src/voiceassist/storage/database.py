@@ -4,10 +4,12 @@ import contextlib
 import json
 import sqlite3
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from voiceassist.core.rights import EVERYTHING, RIGHTS, SLIDES
 from voiceassist.core.settings import SETTINGS, SettingError, check_scores, get_setting
 
 _SCHEMA = """
@@ -40,13 +42,16 @@ CREATE TABLE IF NOT EXISTS entries (
     PRIMARY KEY (kind, number)
 );
 """
-# Added to the history later on, so an older database gets them when it is opened.
+# Added to these tables later on, so an older database gets them when it is opened.
 _NEWER_COLUMNS = {
-    "voice": "TEXT NOT NULL DEFAULT ''",
-    "how": "TEXT NOT NULL DEFAULT ''",
-    "action": "TEXT NOT NULL DEFAULT ''",
-    "reply": "TEXT NOT NULL DEFAULT ''",
-    "seconds": "REAL",
+    "history": {
+        "voice": "TEXT NOT NULL DEFAULT ''",
+        "how": "TEXT NOT NULL DEFAULT ''",
+        "action": "TEXT NOT NULL DEFAULT ''",
+        "reply": "TEXT NOT NULL DEFAULT ''",
+        "seconds": "REAL",
+    },
+    "voices": {"rights": f"TEXT NOT NULL DEFAULT '{EVERYTHING}'"},
 }
 _HISTORY_LIMIT = 10_000
 LONGEST_VOICE_NAME = 40
@@ -74,6 +79,7 @@ class SavedVoice:
     model: str  # numbers from different models cannot be compared
     print: bytes
     enabled: bool = True
+    rights: str = EVERYTHING  # one of RIGHTS
 
 
 def check_voice_name(name: str) -> str:
@@ -98,10 +104,11 @@ class Database:
         self._connection.execute("PRAGMA secure_delete = ON")
         with self._lock, self._connection:
             self._connection.executescript(_SCHEMA)
-            here = {row[1] for row in self._connection.execute("PRAGMA table_info(history)")}
-            for name, kind in _NEWER_COLUMNS.items():
-                if name not in here:
-                    self._connection.execute(f"ALTER TABLE history ADD COLUMN {name} {kind}")
+            for table, columns in _NEWER_COLUMNS.items():
+                here = {row[1] for row in self._connection.execute(f"PRAGMA table_info({table})")}
+                for name, kind in columns.items():
+                    if name not in here:
+                        self._connection.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
 
     def close(self) -> None:
         with self._lock:
@@ -182,26 +189,47 @@ class Database:
             ).fetchall()
         return [HistoryEntry(*row) for row in rows]
 
+    def done_since(self, at: str) -> list[tuple[str, str, str]]:
+        """The time, phrase and action of what was done after this time, the oldest first.
+
+        Only for people who are known: a saved voice, or whoever sits at the keyboard.
+        """
+        with self._lock:
+            return self._connection.execute(
+                "SELECT at, phrase, action FROM history WHERE outcome = 'done' AND at > ? "
+                "AND (voice != '' OR how IN ('talk', 'typed')) ORDER BY id",
+                (at,),
+            ).fetchall()
+
     def voices(self) -> list[SavedVoice]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT name, model, print, enabled FROM voices ORDER BY name"
+                "SELECT name, model, print, enabled, rights FROM voices ORDER BY name"
             ).fetchall()
-        return [SavedVoice(*row[:3], enabled=bool(row[3])) for row in rows]
+        # What this version doesn't know must not allow too much.
+        return [
+            SavedVoice(*row[:3], bool(row[3]), row[4] if row[4] in RIGHTS else SLIDES)
+            for row in rows
+        ]
 
     def save_voice(self, voice: SavedVoice) -> None:
-        """Add a voice, or replace the one with the same name."""
+        """Add a voice, or replace the one with the same name, which keeps its rights."""
         name = check_voice_name(voice.name)
         with self._lock, self._connection:
             self._connection.execute(
-                "INSERT INTO voices (name, model, print, enabled) VALUES (?, ?, ?, ?) "
+                "INSERT INTO voices (name, model, print, enabled, rights) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT (name) DO UPDATE SET name = excluded.name, model = excluded.model, "
                 "print = excluded.print, enabled = excluded.enabled",
-                (name, voice.model, voice.print, voice.enabled),
+                (name, voice.model, voice.print, voice.enabled, voice.rights),
             )
 
     def enable_voice(self, name: str, enabled: bool) -> None:
         self._change_voice("UPDATE voices SET enabled = ? WHERE name = ?", (enabled, name))
+
+    def set_rights(self, name: str, rights: str) -> None:
+        if rights not in RIGHTS:
+            raise SettingError(f"The rights of a voice must be one of: {', '.join(RIGHTS)}")
+        self._change_voice("UPDATE voices SET rights = ? WHERE name = ?", (rights, name))
 
     def delete_voice(self, name: str) -> None:
         self._change_voice("DELETE FROM voices WHERE name = ?", (name,))
@@ -261,6 +289,33 @@ class Database:
     def clear_entries(self, kind: str) -> None:
         with self._lock, self._connection:
             self._connection.execute("DELETE FROM entries WHERE kind = ?", (kind,))
+
+    def replace(
+        self,
+        actions: dict[str, bool],
+        entries: dict[str, list[tuple[int, str]]],
+        voices: list[SavedVoice],
+        finish: Callable[[], None],
+    ) -> None:
+        """Put these in place of what is saved, but only the kinds of entries that are given.
+
+        `finish` does what belongs to it. If that fails, nothing changes here either.
+        """
+        with self._lock, self._connection:
+            self._connection.execute("DELETE FROM actions")
+            self._connection.executemany(
+                "INSERT INTO actions (key, enabled) VALUES (?, ?)", actions.items()
+            )
+            self._connection.execute("DELETE FROM voices")
+            self._connection.executemany(
+                "INSERT INTO voices (name, model, print, enabled, rights) VALUES (?, ?, ?, ?, ?)",
+                [(v.name, v.model, v.print, v.enabled, v.rights) for v in voices],
+            )
+            for kind, rows in entries.items():
+                self._connection.execute("DELETE FROM entries WHERE kind = ?", (kind,))
+                for number, data in rows:
+                    self._put(kind, number, data)
+            finish()
 
     def _put(self, kind: str, number: int, data: str) -> None:
         self._connection.execute(

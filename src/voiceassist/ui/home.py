@@ -11,12 +11,11 @@ from voiceassist.core.assistant import (
     Outcome,
     Preview,
     Problem,
+    SettingsChanged,
     State,
 )
 from voiceassist.core.commands import CommandError
-from voiceassist.models import missing_models
-from voiceassist.paths import models_dir
-from voiceassist.runtime import own_commands
+from voiceassist.runtime import missing_for_start, own_commands, parts_for_start
 from voiceassist.storage.database import Database
 from voiceassist.ui.engine import Downloader, Engine
 from voiceassist.ui.icons import icon
@@ -126,7 +125,7 @@ class HomePage(Page):
 
     def toggle_listening(self) -> None:
         self.problem.hide()
-        if missing_models(models_dir()):
+        if missing_for_start(self._database):
             self._show_problem("Download the voice models first.")
         elif self._engine.is_running and not self._engine.can_sleep:
             self.stop_listening()
@@ -138,6 +137,10 @@ class HomePage(Page):
         self._engine.stop()
         self.orb.setEnabled(False)
         self._say("Stopping…")
+
+    def close_down(self) -> None:
+        """The window closes, so nothing may be looked up for it any more."""
+        self._back_to_state.stop()
 
     # --- What the assistant reports -----------------------------------------------------
 
@@ -180,6 +183,8 @@ class HomePage(Page):
             self._show_problem(event.message, "muted")
         elif isinstance(event, ModeChanged):
             self._mode = event.explanation
+        elif isinstance(event, SettingsChanged):
+            self.refresh()
 
     def _keep_words(self, milliseconds: int) -> None:
         """Leave the words on screen for a moment before returning to "Listening…"."""
@@ -194,7 +199,7 @@ class HomePage(Page):
         self._end_words()
         name = self._database.get("assistant.name")
         if self._state is State.STOPPED:
-            if missing_models(models_dir()):
+            if missing_for_start(self._database):
                 self._say(
                     "One download to go",
                     "The voice models are needed once. After that, everything works offline.",
@@ -242,7 +247,7 @@ class HomePage(Page):
         return self._engine.is_running and self._state is State.STOPPED or not self.orb.isEnabled()
 
     def _update_controls(self) -> None:
-        missing = missing_models(models_dir())
+        missing = missing_for_start(self._database)
         ready = not missing
         live = self._engine.is_running and self._state is not State.STOPPED
         is_idle = self._state in (State.STOPPED, State.ASLEEP)
@@ -250,8 +255,11 @@ class HomePage(Page):
         self.turn_off.setVisible(live)
         self.orb.setVisible(ready)
         self.shrink.setVisible(ready)
-        self.talk.setVisible(ready)
-        self.typed.setVisible(ready)
+        # Without Talk, nobody could give a command if it only listens after that button.
+        by_button = self._database.get("assistant.mode") == "button"
+        has_bar = self._database.get("window.talk_bar")
+        self.talk.setVisible(ready and (has_bar or by_button))
+        self.typed.setVisible(ready and has_bar)
         self.talk.setEnabled(live)
         self.typed.setEnabled(live)
         self.typed.setPlaceholderText(
@@ -274,7 +282,7 @@ class HomePage(Page):
         self.progress.setValue(0)
         self.progress.show()
         self.download.setEnabled(False)
-        self._downloader.start()
+        self._downloader.start(*parts_for_start(self._database))
 
     def _on_progress(self, name: str, done: int, total: int) -> None:
         self.progress.setMaximum(total)

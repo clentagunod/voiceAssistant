@@ -111,12 +111,12 @@ def test_the_summary_comes_later(make, documents):
     notes = make(think).begin()
     notes.take(LONG)
     assert notes.end() == "I wrote down 80 words. Say “open my lesson notes” to see them."
-    assert notes.is_busy and notes.news() == ""
+    assert notes.errand.is_busy and notes.errand.news() == ""
     with pytest.raises(ActionError, match="still writing the summary"):
         notes.begin()
     may_finish.set()
-    assert wait_for(notes.news, 5) == "The summary of your lesson is ready."
-    assert not notes.is_busy and notes.news() == ""
+    assert wait_for(notes.errand.news, 5) == "The summary of your lesson is ready."
+    assert not notes.errand.is_busy and notes.errand.news() == ""
     text = text_of(next(documents.glob("*.odt")))
     assert text[2:5] == [
         "Summary by the AI model, which can be wrong",
@@ -133,7 +133,7 @@ def test_a_very_long_lesson_is_summed_up_in_parts(make, documents):
     for _ in range(90):
         notes.take(LONG)
     notes.end()
-    assert wait_for(notes.news, 5)
+    assert wait_for(notes.errand.news, 5)
     assert len(lengths) == 2 and max(lengths) <= 24_000
 
 
@@ -141,7 +141,7 @@ def test_without_the_ai_model_there_is_no_summary(make, documents):
     notes = make().begin()
     notes.take(LONG)
     notes.end()
-    assert "have no summary, because the AI model isn't on" in wait_for(notes.news, 5)
+    assert "have no summary, because the AI model isn't on" in wait_for(notes.errand.news, 5)
     assert len(text_of(next(documents.glob("*.odt")))) == 3
 
 
@@ -202,9 +202,9 @@ def teacher(make_assistant, database, menu, documents, monkeypatch):
 
     runner.run = run
     runner.end_mode = computer.end_mode
-    runner.reminder = computer.lesson.news
+    runner.reminder = computer.lesson.errand.news
     monkeypatch.setattr(type(runner), "mode", property(lambda _: computer.mode), raising=False)
-    is_writing = property(lambda _: computer.lesson.is_busy)
+    is_writing = property(lambda _: computer.lesson.errand.is_busy)
     monkeypatch.setattr(type(runner), "is_writing", is_writing)
 
     def say(text, by="Clent"):

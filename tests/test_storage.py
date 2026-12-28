@@ -38,6 +38,8 @@ def test_values_survive_a_restart(data):
         ("voice.enabled", "maybe"),
         ("assistant.mode", "psychic"),
         ("assistant.name", "  "),
+        ("answers.level", "grade 13"),
+        ("answers.instructions", "x" * 301),
         ("no.such", "1"),
         ("matcher.ask_score", "0.95"),
     ],
