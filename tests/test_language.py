@@ -662,3 +662,25 @@ def test_the_real_model(database, commands, make_assistant, embedder, monkeypatc
         form = 'root ::= "Letter " [A-D]'
         assert re.fullmatch("Letter [A-D]", assistant._think("Choose.", "A. 4 B. 5", 9, form))
     assert subprocess.run(["pgrep", "-f", "voiceassist-.*/model.sock"]).returncode == 1
+
+
+def test_the_reply_model_can_write_without_loading_a_command_list(program):
+    model = program(writes="Ready!")
+    model.offer(())
+    assert model.wait(10)
+    assert model("next slide") is None
+    assert model.write("Greet the class.", "Hello.", 30, temperature=0.6, seconds=3) == "Ready!"
+    assert (program.folder / "halves.txt").read_text() == "1"
+    model.rest()
+    model.offer(())
+    assert model.wait(10)
+
+
+def test_a_slow_reply_leaves_the_model_available(program):
+    model = program(writes="Done.", writing=0.25)
+    model.offer(())
+    assert model.wait(10)
+    with pytest.raises(TimeoutError):
+        model.write("Reply.", "long", 30, seconds=0.05)
+    assert model.is_ready
+    assert model.write("Reply.", "Hello again.", 30) == "Done."

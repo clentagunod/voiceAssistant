@@ -190,3 +190,17 @@ def test_editing_keeps_what_was_chosen(window, qtbot, commands):
         dialog._try_to_save()
         assert dialog.result()
         assert commands[index].target == target
+
+
+def test_multiple_replies_in_the_editor(dialog, window, qtbot, commands):
+    choose(dialog, "assistant.say")
+    dialog.reply.setPlainText(" Hello!  \n\n Hi!\nHello!")
+    dialog._try_to_save()
+    assert dialog.result()
+    assert commands[-1].replies == ("Hello!", "Hi!")
+    again = CommandDialog(window, commands, len(commands) - 1)
+    qtbot.addWidget(again)
+    assert again.reply.toPlainText() == "Hello!\nHi!"
+    again.reply.setPlainText("Just one.")
+    again._try_to_save()
+    assert commands[-1].replies == ("Just one.",)

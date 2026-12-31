@@ -128,6 +128,8 @@ def _asks_something_else(wanted: str, heard: str) -> bool:
     """ "Why is" sounds like "where is", and "print the" like "point to". "There is" is no question
     at all."""
     first, other = (text.split()[0] for text in (wanted, heard))
+    if first == "play" and other != "play":
+        return True  # "Display the album" and "don't play the album" must never start playback.
     asked = {first, other} & QUESTION_WORDS
     is_other_question = len(asked) == 1 and sound_key(first) != sound_key(other)
     return len(asked) == 2 or is_other_question or wants_something_else(heard, wanted, True)

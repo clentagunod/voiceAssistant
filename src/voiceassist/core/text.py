@@ -118,6 +118,13 @@ def wants_something_else(text: str, phrase: str, has_slot: bool) -> bool:
     A phrase with a number or free text must have that verb. Others only must not begin with
     another one.
     """
+    # "Is Firefox open?" should never launch it, even if opening it is switched on.
+    if (
+        text.startswith(("is ", "check if "))
+        and text.endswith((" open", " running"))
+        and phrase.startswith(("open ", "start "))
+    ):
+        return True
     mine, theirs = _verbs_at_the_start(text), _verbs_at_the_start(phrase)
     return bool(mine) and (has_slot or bool(theirs)) and mine.isdisjoint(phrase.split())
 

@@ -138,7 +138,52 @@ def open_settings(command: str) -> str:
 
 
 def tell(what: str) -> str:
-    return _ANSWERS[what]()
+    return _measurement(what) or "This computer has no battery."
+
+
+def _measurement(what: str) -> str:
+    """An empty reading means this machine has no battery."""
+    try:
+        return _ANSWERS[what]()
+    except (OSError, ValueError, IndexError, OverflowError):
+        raise ActionError("I can't read that measurement right now.") from None
+
+
+def _status() -> str:
+    """A snapshot with whatever this machine can measure. Don't start a network check."""
+    parts = []
+    for what in ("processor", "memory", "disk", "time-on", "temperature", "battery"):
+        try:
+            report = _measurement(what)
+        except ActionError:
+            continue
+        if report:
+            parts.append(report)
+    state = (run_tool("nmcli", "networking", "connectivity", seconds=1) or "").strip()
+    if state in _CONNECTIONS:
+        parts.append(_CONNECTIONS[state])
+    if not parts:
+        raise ActionError("I couldn't read the computer's status.")
+    return " ".join(parts)
+
+
+def _graphics() -> str:
+    output = run_tool(
+        "nvidia-smi",
+        "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu",
+        "--format=csv,noheader,nounits",
+        seconds=2,
+    )
+    if not output:
+        raise ActionError("I can't read the graphics card. This needs the NVIDIA driver.")
+    cards = []
+    for line in output.splitlines():
+        busy, used, total, temperature = (round(float(field)) for field in line.split(","))
+        cards.append(
+            f"The graphics card is {busy} percent busy at {temperature} degrees Celsius, "
+            f"using {used} of {total} megabytes of video memory."
+        )
+    return " ".join(cards)
 
 
 def battery() -> str:
@@ -168,23 +213,23 @@ def _seconds_left(supply: Path) -> int:
 
 def _disk() -> str:
     disk = shutil.disk_usage(Path.home())
-    return f"{disk.free // _GIGABYTE} of {disk.total // _GIGABYTE} gigabytes are free."
+    return f"{disk.free // _GIGABYTE} of {disk.total // _GIGABYTE} gigabytes are free on disk."
 
 
 def _memory() -> str:
     text = _read(Path("/proc/meminfo"))
-    free, total = (int(re.search(rf"{name}: +(\d+)", text)[1]) for name in _MEMORY_NAMES)
-    return f"{free / 1e6:.1f} of {total / 1e6:.1f} gigabytes of memory are free."
-
-
-_MEMORY_NAMES = ("MemAvailable", "MemTotal")
+    fields = dict(re.findall(r"^(MemAvailable|MemTotal):\s+(\d+)", text, re.MULTILINE))
+    free, total = (int(fields.get(name, "")) * 1024 for name in ("MemAvailable", "MemTotal"))
+    return f"{free / _GIGABYTE:.1f} of {total / _GIGABYTE:.1f} gigabytes of memory are free."
 
 
 def _processor() -> str:
     before = _processor_times()
     time.sleep(0.5)
     idle, total = (b - a for a, b in zip(before, _processor_times(), strict=True))
-    return f"The processor is {round(100 * (1 - idle / max(total, 1)))} percent busy."
+    if not 0 <= idle <= total or not total:
+        raise ActionError("I can't measure the processor load right now.")
+    return f"The processor is {round(100 * (1 - idle / total))} percent busy."
 
 
 def _processor_times() -> tuple[int, int]:
@@ -202,20 +247,27 @@ def _temperature() -> str:
 
 def _time_on() -> str:
     seconds = int(float(_read(Path("/proc/uptime")).split()[0]))
-    return f"The computer has been on for {say_duration(max(60, seconds // 60 * 60))}."
+    days, rest = divmod(seconds, 86400)
+    duration = say_duration(rest // 60 * 60)
+    if days:
+        unit = "day" if days == 1 else "days"
+        duration = f"{days} {unit}" + (f" and {duration}" if duration else "")
+    return f"The computer has been on for {duration or 'less than a minute'}."
+
+
+_CONNECTIONS = {
+    "full": "The internet works.",
+    "limited": "There is a network, but no internet.",
+    "portal": "The network wants you to sign in first.",
+    "none": "There is no internet connection.",
+}
 
 
 def _internet() -> str:
     state = (run_tool("nmcli", "networking", "connectivity", "check") or "").strip()
-    answers = {
-        "full": "The internet works.",
-        "limited": "There is a network, but no internet.",
-        "portal": "The network wants you to sign in first.",
-        "none": "There is no internet connection.",
-    }
-    if state not in answers:
+    if state not in _CONNECTIONS:
         raise ActionError("I can't tell whether the internet works.")
-    return answers[state]
+    return _CONNECTIONS[state]
 
 
 def _address() -> str:
@@ -229,7 +281,9 @@ def _system() -> str:
 
 
 _ANSWERS = {
-    "battery": lambda: battery() or "This computer has no battery.",
+    "status": _status,
+    "graphics": _graphics,
+    "battery": battery,
     "disk": _disk,
     "memory": _memory,
     "processor": _processor,

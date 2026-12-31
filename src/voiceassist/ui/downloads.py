@@ -97,11 +97,12 @@ class GpuPanel(QWidget):
 
 
 class LanguagePanel(QWidget):
-    """Says whether the AI model for free wording is here, and offers to download it."""
+    """Offers the model for free wording or for replies."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, key: str = "language.model") -> None:
         super().__init__()
         self._database = database
+        self._key = key
         self.message = label(name="muted")
         self.download = ExtraDownload("", "")
         self.download.finished.connect(self.refresh)
@@ -112,11 +113,14 @@ class LanguagePanel(QWidget):
         self.refresh()
 
     def refresh(self) -> None:
-        model = find_model(self._database.get("language.model"))
+        self.show_model(self._database.get(self._key))
+
+    def show_model(self, key: str) -> None:
+        model = find_model(key)
         self.download.offer(model.key, f"Download {model.name} ({as_size(model.size)})")
         self.download.refresh()
         if self.download.is_needed:
-            text = "This needs one download first. After that it works offline."
+            text = f"{model.name} needs one download first. After that it works offline."
         else:
             text = f"Ready: {model.name}. {model.about} Others are on the Models page."
         self.message.setText(text)

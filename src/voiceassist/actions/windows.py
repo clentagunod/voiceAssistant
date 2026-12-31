@@ -23,14 +23,24 @@ _WITH_TABS = (
     | {"code", "vscode", "codium", "vscodium", "sublime_text"}
 )
 # What people add to a name: "the calculator window".
-_AROUND_A_NAME = {"the", "my", "app", "program", "window", "website", "page", "again"}
+_AROUND_A_NAME = {
+    "the",
+    "my",
+    "app",
+    "application",
+    "program",
+    "window",
+    "website",
+    "page",
+    "again",
+    "please",
+}
 
 
 class Windows:
     def __init__(self, desktop: Desktop) -> None:
         self._desktop = desktop
         self._changes: dict[str, Callable[[Window], None]] = {
-            "close": desktop.close,
             "minimize": desktop.minimize,
             "maximize": desktop.maximize,
             "restore": desktop.restore,
@@ -43,13 +53,21 @@ class Windows:
 
     def do(self, what: str) -> str:
         """One of the changes above, or something about all windows."""
+        if what == "current":
+            return f"The active app is {self._name(self._desktop.current())}."
+        if what == "close":
+            window = self._desktop.current()
+            return self.change("close", [window], self._name(window))
         if what in self._changes:
             self._changes[what](self._desktop.current())
         elif what == "next":
             self._desktop.focus(self._the_one_before())
-        elif what == "close-all":
-            for window in self._desktop.windows():
-                self._desktop.close(window)
+        elif what in ("close-all", "close-others"):
+            keep = self._desktop.current().id if what == "close-others" else None
+            windows = [w for w in self._desktop.windows() if w.id != keep]
+            if not windows:
+                return "No other window is open." if keep else "No window is open."
+            return self.change("close", windows, "the other windows" if keep else "all windows")
         elif what in ("hide-all", "show-all"):
             self._desktop.show_desktop(what == "hide-all")
         elif what == "list":
@@ -65,11 +83,28 @@ class Windows:
 
     def with_named(self, what: str, said: str) -> str:
         """The same for whatever somebody called it. That may also be a word in a title."""
-        found, is_app = self._find(said)
+        found, is_app = self._find(said, closing=what == "close")
         windows = [found]
-        if what == "close" and is_app:
+        if what == "close" and is_app and found.kind:
             windows = [w for w in self._desktop.windows() if w.kind == found.kind]
         return self.change(what, windows, self._name(found), only_the_tab=not is_app)
+
+    def status(self, said: str) -> str:
+        """Report open windows, including minimized ones, without looking at their titles."""
+        wanted, apps = the_name_in(said), installed_apps()
+        windows = [
+            w
+            for w in self._desktop.windows()
+            if _likeness(wanted, w, app_of(w, apps)) >= _GOOD_ENOUGH
+        ]
+        if not windows:
+            return "I don't see any open windows for that app."
+        names = list(dict.fromkeys(self._name(w) for w in windows))
+        if len(names) > 1:
+            return f"More than one app matches: {', '.join(names)}."
+        if len(windows) == 1:
+            return f"{names[0]} is open" + (" and minimized." if windows[0].is_minimized else ".")
+        return f"{names[0]} has {len(windows)} windows open."
 
     def change(
         self, what: str, windows: Sequence[Window], called: str, only_the_tab: bool = False
@@ -82,7 +117,9 @@ class Windows:
         else:
             for window in windows:
                 self._changes[what](window)
-            if what == "maximize":
+            if what == "maximize" or (
+                what in ("restore", "left", "right") and windows[0].is_minimized
+            ):
                 self._desktop.focus(windows[0])  # It may have been hidden.
         return ""
 
@@ -105,6 +142,8 @@ class Windows:
             return not any(w.id in whole or tabs.get(w.id) == w.title for w in here)
 
         if not wait_for(are_closed, _CLOSING_SECONDS):
+            if len(windows) > 1:
+                raise ActionError("Some windows are still open. Check for unsaved changes.")
             called = called[0].upper() + called[1:]
             raise ActionError(f"{called} is still open. It may be asking about your changes.")
         for window in self._desktop.windows():
@@ -142,7 +181,7 @@ class Windows:
         *others, last = names
         return f"Open are {', '.join(others)} and {last}." if others else f"Only {last} is open."
 
-    def _find(self, said: str) -> tuple[Window, bool]:
+    def _find(self, said: str, closing: bool = False) -> tuple[Window, bool]:
         """The window, and whether its app is called like that and not only something in it."""
         wanted = the_name_in(said)
         apps = installed_apps()
@@ -151,9 +190,22 @@ class Windows:
             (True, lambda w: _likeness(wanted, w, app_of(w, apps))),
             (False, lambda w: _in_the_title(wanted, w)),
         ):
-            best = max(windows, key=likeness, default=None)
-            if best is not None and likeness(best) >= _GOOD_ENOUGH:
-                return best, is_app
+            scores = [(likeness(window), window) for window in windows]
+            if not scores:
+                break
+            score, best = max(scores, key=lambda pair: pair[0])
+            if score < _GOOD_ENOUGH:
+                continue
+            if closing and any(
+                other.id != best.id
+                and (not is_app or other.kind != best.kind)
+                and other_score >= score - 0.05
+                for other_score, other in scores
+            ):
+                raise ActionError(
+                    "More than one window matches. Say the app name or close this window."
+                )
+            return best, is_app
         raise ActionError(f"I don't see a window called {said}.")
 
     @staticmethod

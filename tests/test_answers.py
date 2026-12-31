@@ -57,8 +57,15 @@ def test_spelling_a_word(said, answer):
 def make():
     """Returns a function that makes them with these settings."""
 
-    def make(think, will_think=lambda: False, length="short", level="anyone", instructions=""):
-        values = {"length": length, "level": level, "instructions": instructions}
+    def make(
+        think, will_think=lambda: False, length="short", level="anyone", instructions="", context=""
+    ):
+        values = {
+            "length": length,
+            "level": level,
+            "instructions": instructions,
+            "context": context,
+        }
         return Answers(think, will_think, lambda key: values[key.removeprefix("answers.")])
 
     return make
@@ -80,6 +87,19 @@ def test_other_questions_go_to_the_ai_model(make):
         answers.answer("Who am I?")
     assert answers.answer("What is 2 plus 2?") == "That is 4."
     assert len(asked) == 2
+
+
+def test_context_guides_the_first_answer_and_the_rewrite(make):
+    asked = []
+    context = "You are my coach.\nOur team is called the Falcons."
+    answers = make(lambda *task: asked.append(task) or "Falcons.", context=context)
+    question = "What is our team called?"
+    answers.answer(question, is_short=False)
+    assert len(asked) == 2
+    for task, text, _ in asked:
+        assert task.count(context) == 1
+        assert question in text and context not in text
+    assert "I don't know" in asked[0][0] and "Keep to these facts" in asked[1][0]
 
 
 @pytest.mark.parametrize(

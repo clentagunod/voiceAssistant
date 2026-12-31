@@ -164,6 +164,39 @@ def test_wishes_for_answers_have_a_limit_while_typing(window, database):
     assert len(database.get("answers.instructions")) in (299, 300)
 
 
+def test_qwen_context_is_saved_across_lines_and_can_be_cleared(window, data, database, monkeypatch):
+    page = window.settings
+    calls = []
+    monkeypatch.setattr(page, "_on_change", lambda starts_again=False: calls.append(starts_again))
+    field = page.fields["answers.context"]
+    assert field.accessibleName() == "Context for Qwen" and not field.toPlainText()
+    context = "You help me control my computer.\n\nCall me Coach."
+    field.setPlainText(context)
+    assert page.save()
+    again = Database(data / "voiceassist.db")
+    assert again.get("answers.context") == context
+    again.close()
+    field.clear()
+    page.refresh()
+    assert field.toPlainText() == context
+    page._show_defaults()
+    assert not field.toPlainText() and page.save()
+    assert database.get("answers.context") == "" and calls == [False, False]
+
+
+def test_long_qwen_context_is_explained_without_losing_the_edit(window, database):
+    page = window.settings
+    field = page.fields["answers.context"]
+    longest = get_setting("answers.context").longest
+    field.setPlainText("a" * longest)
+    assert page.save()
+    field.setPlainText("b" * (longest + 1))
+    assert not page.save()
+    assert str(longest) in page.message.text()
+    assert field.toPlainText() == "b" * (longest + 1)
+    assert database.get("answers.context") == "a" * longest
+
+
 def test_missing_models_offer_the_download(window, monkeypatch):
     waiting = [SimpleNamespace(size=75_000_000), SimpleNamespace(size=3_000_000)]
     monkeypatch.setattr("voiceassist.ui.home.missing_for_start", lambda _: waiting)
@@ -329,3 +362,24 @@ def test_animation_stops_when_nothing_moves_or_is_hidden(window, qtbot):
     assert not window.circle.is_animating
     window.engine.event.emit(State.STOPPED)
     qtbot.waitUntil(lambda: not orb.is_animating)
+
+
+def test_qwen_replies_are_independent_of_free_wording(window, database, monkeypatch):
+    calls = []
+    page = window.settings
+    monkeypatch.setattr(page, "_on_change", lambda starts_again=False: calls.append(starts_again))
+    assert not page.fields["replies.enabled"].isChecked()
+    assert page.fields["replies.model"].currentData() == "Qwen3.5-0.8B"
+    page.fields["replies.enabled"].setChecked(True)
+    page.fields["replies.model"].choose("Qwen3.5-2B")
+    page.fields["replies.temperature"].setValue(0.3)
+    page.fields["replies.instructions"].setText("Call me Coach.")
+    assert "Qwen3.5 2B" in page.replies.message.text()
+    assert page.save()
+    assert database.get("replies.enabled") and not database.get("language.enabled")
+    assert database.get("replies.model") == "Qwen3.5-2B"
+    assert database.get("replies.instructions") == "Call me Coach."
+    assert database.get("replies.temperature") == 0.3
+    page.fields["replies.instructions"].setText("Speak plainly.")
+    assert page.save()
+    assert calls == [True, False]

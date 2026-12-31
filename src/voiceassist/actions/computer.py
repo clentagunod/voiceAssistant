@@ -106,7 +106,11 @@ class Computer:
             Shelf(database, ROUTINES, Routine), lambda step: abilities.carry_out(step)
         )
         self._answers = Answers(
-            lambda *task: abilities.think(*task, "", _PATIENCE),
+            lambda *task: (
+                abilities.answer(*task)
+                if abilities.answer
+                else abilities.think(*task, "", _PATIENCE)
+            ),
             lambda: abilities.will_think(),
             database.get,
         )
@@ -139,6 +143,7 @@ class Computer:
             "tidy": lambda what, _: self.tidier.do(what),
             "new": lambda kind, _: new_document(kind),
             "search": web.search,
+            "youtube": web.play,
             "site": web.visit,
             "web": self._browse,
             "media": media,
@@ -182,6 +187,11 @@ class Computer:
             "habit": lambda what, _: self._about_habits(what),
             "lesson": lambda _, __: self.lesson.open_last(),
             "answer": lambda _, question: self._answer(str(question)),
+            "greet": lambda what, _: (
+                f"I'm {database.get('assistant.name')}, your voice assistant."
+                if what == "name"
+                else "Hello! How can I help?"
+            ),
             "power": lambda how, _: machine.power(how),
             "light": machine.light,
             "energy": lambda mode, _: machine.energy(mode),
@@ -203,6 +213,8 @@ class Computer:
     def _change_app(self, about: str, said: str | None) -> str:
         """ "close" and what somebody called it, or "close org.gnome.Calculator"."""
         what, _, app = about.partition(" ")
+        if what == "status":
+            return self._windows.status(str(said))
         if own := own_app(app or str(said), self._own_apps):
             if own.opens:
                 file = NumberedFile(own.opens, own.program)

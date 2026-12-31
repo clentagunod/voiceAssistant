@@ -101,6 +101,12 @@ def is_question(text: str) -> bool:
     return len(said) >= _SHORTEST_QUESTION and said[0] in _ASKS
 
 
+def context_for(get: Callable[[str], Any]) -> str:
+    """Prefix the system instructions for spoken answers and replies, never action selection."""
+    context = get("answers.context")
+    return f"{context}\nUse this context when answering.\n" if context else ""
+
+
 def for_level(get: Callable[[str], Any]) -> str:
     """What to tell the AI model about the students, if the teacher chose a grade."""
     level = get("answers.level")
@@ -128,7 +134,8 @@ class Answers:
     def answer(self, question: str, is_short: bool = True) -> str:
         if exact := work_out(question):
             return exact
-        thought = self._ask(_TASK, question, _SHORT[1])
+        context = context_for(self._get)
+        thought = self._ask(context + _TASK, question, _SHORT[1])
         if not thought and self._will_think():
             raise ActionError(STILL_LOADING)
         if not thought or _NO_IDEA in thought.replace("’", "'"):
@@ -140,7 +147,7 @@ class Answers:
             length, tokens = _SHORT if is_short else _DETAILED
             task = _REWRITE.format(length=length, wishes=wishes)
             text = f"Question: {question}\nShort answer: {thought}"
-            thought = self._ask(task, text, tokens) or thought
+            thought = self._ask(context + task, text, tokens) or thought
         return f"The AI model thinks: {thought}"
 
     def _ask(self, task: str, text: str, tokens: int) -> str:

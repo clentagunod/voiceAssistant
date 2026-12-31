@@ -15,7 +15,7 @@
 ## Searching the internet
 search https://www.google.com/search?q={text}	Search with Google	search google for {text}|search for {text}|google {text}|look up {text}|search the web for {text}|search the internet for {text}|google search {text}|search for {text} on google|look for {text} on google	search google|search the web|search the internet|find {text} on the internet	What should I search for?
 search https://www.google.com/search?udm=2&q={text}	Search for pictures	search pictures of {text}|show me pictures of {text}|find pictures of {text}|search google images for {text}|show me a picture of {text}|search for pictures of {text}|search for images of {text}|find images of {text}	search for pictures|what does {text} look like	Pictures of what?
-search https://www.youtube.com/results?search_query={text}	Search on YouTube	search youtube for {text}|find {text} on youtube|look for {text} on youtube|play {text} on youtube|youtube {text}|show me a video about {text}|find a video about {text}|search for {text} on youtube|search for videos about {text}|find videos about {text}	search youtube|find a video|{text} on youtube	What should I look for on YouTube?
+search https://www.youtube.com/results?search_query={text}	Search on YouTube	search youtube for {text}|find {text} on youtube|look for {text} on youtube|youtube {text}|show me a video about {text}|find a video about {text}|search for {text} on youtube|search for videos about {text}|find videos about {text}	search youtube|find a video|{text} on youtube	What should I look for on YouTube?
 search https://en.wikipedia.org/w/index.php?search={text}	Look up on Wikipedia	search wikipedia for {text}|look up {text} on wikipedia|find {text} on wikipedia|wikipedia {text}|search for {text} on wikipedia|look for {text} on wikipedia	search wikipedia|{text} on wikipedia	What should I look up on Wikipedia?
 search https://www.google.com/maps/search/{text}	Show a place on the map	show {text} on the map|find {text} on the map|show me {text} on a map|search google maps for {text}|search for {text} on the map|look for {text} on the map|find {text} on google maps	where is {text}|search the map|find a place on the map	Which place?
 search https://www.google.com/maps/dir/?api=1&destination={text}	Show the way to a place	directions to {text}|show me the way to {text}|how do i get to {text}	navigate to {text}|how far is it to {text}	To which place?
@@ -44,7 +44,7 @@ search https://github.com/search?q={text}	Search on GitHub	search github for {te
 search https://mail.google.com/mail/u/0/#search/{text}	Search in Gmail	search gmail for {text}|search my email for {text}|find the email about {text}|search my mail for {text}|search for {text} in my email|find {text} in my email	search my email|search gmail	What should I look for in your email?
 search https://drive.google.com/drive/search?q={text}	Search in Google Drive	search my drive for {text}|search google drive for {text}|find {text} in my drive|search for {text} in my drive|look for {text} in my drive	search my drive|search google drive	What should I look for in your drive?
 search https://www.facebook.com/search/top?q={text}	Search on Facebook	search facebook for {text}|find {text} on facebook|search for {text} on facebook|look for {text} on facebook	search facebook	What should I look for on Facebook?
-search https://open.spotify.com/search/{text}	Search on Spotify	search spotify for {text}|find {text} on spotify|play {text} on spotify|search for {text} on spotify	search spotify	What should I look for on Spotify?
+search https://open.spotify.com/search/{text}	Search on Spotify	search spotify for {text}|find {text} on spotify|play {text} on spotify|search for {text} on spotify	search spotify|play me {text} on spotify|play a song from {text} on spotify|play something by {text} on spotify|play the full album {text} on spotify	What should I look for on Spotify?
 search https://www.amazon.com/s?k={text}	Search on Amazon	search amazon for {text}|find {text} on amazon|search for {text} on amazon|look for {text} on amazon	search amazon	What should I look for on Amazon?
 search https://www.reddit.com/search/?q={text}	Search on Reddit	search reddit for {text}|find {text} on reddit|search for {text} on reddit	search reddit	What should I look for on Reddit?
 
@@ -181,10 +181,13 @@ web ctrl+l	Go to the address bar	go to the address bar|select the address|addres
 web ctrl+0	Show the page in its normal size	normal page size|reset the page zoom	the page is too big
 
 ## Music and video
-media Play	Play	play|play the video|play the music|resume the video|resume the music|continue the video|continue the music|keep playing	play it|let it run|go on with the video
+youtube artist {text}	Play a song by an artist on YouTube	play a {text} song|play an {text} song|play a song by {text}|play a song from {text}|play music by {text}|play something by {text}|play a {text} song on youtube|play an {text} song on youtube|play a song by {text} on youtube|play music by {text} on youtube	play me a {text} song|play me a {text} song on youtube|play me a song by {text}|play a song by|play music by	Which artist?
+youtube song {text}	Play a song on YouTube	play {text}|play {text} on youtube|play the song {text}|play song {text}|play the song {text} on youtube	play me {text}|play some {text}|play a song|play the song|play on youtube|play a song on youtube	Which song or artist?
+youtube album {text}	Play an album on YouTube	play the album {text}|play album {text}|play the {text} album|play {text} album|play the album {text} on youtube|play album {text} on youtube|play {text} album on youtube|play the {text} album on youtube	play the full album {text}|play me the album {text}|play an album|play the album|play album|play an album on youtube	Which album?
+media Play	Play	play|play the video|play the music|play video|play music|resume the video|resume the music|continue the video|continue the music|keep playing	play it|let it run|go on with the video
 media Pause	Pause	pause|pause the video|pause the music|pause it|stop the video|stop the music|stop playing	hold the video|hold it there
-media Next	Play the next one	next song|next video|next track|skip this song|skip this video|play the next song|play the next video	i don't like this song|another song please
-media Previous	Play the one before	previous song|previous video|previous track|play the previous song|play the last song again	the song before this
+media Next	Play the next one	next song|next video|next track|skip this song|skip this video|play the next song|play the next video|play next song|play next video|play next track|play the next track|play next	i don't like this song|another song please
+media Previous	Play the one before	previous song|previous video|previous track|play the previous song|play the last song again|play previous song|play previous video|play the previous video|play previous track|play the previous track|play previous|play last song	the song before this
 ?media about	Say what is playing	what is playing|which song is this|what song is this|which song is playing|what is this song called	who sings this
 media forward	Skip ten seconds ahead	fast forward|skip ahead|skip ahead a little|forward the video	this part is boring|a little further
 media forward {duration}	Skip ahead	skip ahead {duration}|fast forward {duration}|forward {duration}|jump ahead {duration}|skip {duration}	{duration} ahead
@@ -200,10 +203,16 @@ web 0	Start the video from the beginning	start the video again|restart the video
 ## Windows
 window next	Switch to the other window	next window|switch windows|switch to the other window|go to the other window|go back to the last window|previous window	the other program|what i had open before
 switch {text}	Switch to an open window	switch to {text}|go to the {text} window|show the {text} window|switch to the {text} window|bring up {text}	switch to a window|where is my {text} window	Which one?
-quit {text}	Close an app	close {text}|quit {text}|exit {text}|close the app {text}|exit the app {text}	close an app|i am done with {text}	Which one?
+quit {text}	Close an app	close {text}|quit {text}|exit {text}|close the app {text}|exit the app {text}|close the application {text}|close the program {text}|close app {text}|close application {text}|quit the app {text}|close all {text} windows	close an app|close application|close an application|quit an app|i am done with {text}	Which one?
 app minimize {text}	Hide an app	minimize {text}|minimize the app {text}	minimize an app	Which one?
 app maximize {text}	Make an app as big as possible	maximize {text}|maximize the app {text}	maximize an app	Which one?
-window close	Close this window	close the window|close this window|exit this window|close this app|close the app|exit this app|exit the app|close this program	i am done with this window
+app restore {text}	Restore an app	restore {text}|restore the app {text}|bring back the {text} window	restore an app	Which one?
+app left {text}	Move an app to the left half	move {text} to the left half|put {text} on the left|tile {text} left
+app right {text}	Move an app to the right half	move {text} to the right half|put {text} on the right|tile {text} right
+?app status {text}	Say whether an app is open	is {text} open|is {text} running|how many windows does {text} have|check if {text} is open	check an app	Which app?
+?window current	Say which app is active	which app is active|what is the current app|what window am i in|which window is active|what app am i using
+window close	Close this window	close the window|close this window|exit this window|close this app|close the app|exit this app|exit the app|close this program|close this application|close the current app|close the current window|close the active window|quit this app|exit this program	i am done with this window
+!window close-others	Close all other windows	close all other windows|close the other windows|close every window except this one
 !window close-all	Close all windows	close all windows|close everything|close all programs|close all apps
 window minimize	Hide this window	minimize the window|minimize this window|minimize this|hide the window|minimize	put this window away
 window hide-all	Show the desktop	show the desktop|minimize all windows|hide all windows|minimize everything	hide everything quickly|clear the screen
@@ -215,7 +224,7 @@ window right	Put this window on the right half	window on the right|put the windo
 window center	Put this window in the middle	center the window|put the window in the middle|window in the middle
 window on-top	Keep this window in front	keep this window on top|keep the window on top|always on top	this window must stay visible
 window not-on-top	Stop keeping this window in front	stop keeping this window on top|not always on top
-?window list	Say what is open	which windows are open|what is open|which programs are open|which apps are open	what do i have open
+?window list	Say what is open	which windows are open|what is open|which programs are open|which apps are open|what apps are running|list open apps|list running applications|what programs are running	what do i have open
 workspace {number}	Go to a workspace	workspace {number}|go to workspace {number}|switch to workspace {number}|workspace number {number}	go to a workspace
 workspace next	Go to the next workspace	next workspace|go to the next workspace
 workspace previous	Go to the previous workspace	previous workspace|go to the previous workspace
@@ -385,6 +394,8 @@ mode reading-on	Go on reading	keep reading|continue reading|go on reading|read o
 ^mode reading-end	Stop reading	stop reading|stop reading aloud	that is enough reading
 
 ## Your day
+?greet name	Introduce yourself	what is your name|whats your name|who are you|introduce yourself
+?greet hello	Say hello	hello|hi there|say hello|how are you
 ?day briefing	Tell you about your day	good morning|good afternoon|good evening|brief me|give me my briefing|daily briefing|tell me about my day|how does my day look	what is planned for today|what do i have to know today
 ?answer {text}	Work out a sum or answer a question	answer the question {text}|calculate {text}|how much is {text}	answer a question|i have a question|calculate something	What do you want to know?
 habit usual	Do what you usually do now	the usual|do the usual|do my usual|do what i usually do|do what i always do|what do i usually do now
@@ -421,11 +432,13 @@ screenshot area	Take a picture of a part of the screen	take a screenshot of an a
 *record start	Record the screen and your voice as a video	record my screen|record the screen|start recording|start recording my screen|start a screen recording|start the recording|make a video of my screen	make a video of what i do|the absent students should see this later
 record stop	Stop recording and save the video	stop recording|stop the recording|stop recording my screen|end the recording|finish the recording|save the recording	that is enough for the video
 ?record about	Say whether it is recording, and for how long	are you recording|are you still recording|am i being recorded|is the recording on|how long have you been recording	does anything get recorded right now
-?tell disk	Say how much space is left	how much space is left|how much disk space is left|check the disk space|how full is the disk	can i save more files
-?tell memory	Say how much memory is free	how much memory is free|how much memory is left|check the memory
-?tell processor	Say how busy the computer is	how busy is the computer|how busy is the processor|check the processor	why is the computer so slow
-?tell temperature	Say how hot the computer is	how hot is the computer|what is the temperature of the computer|is the computer hot
-?tell time-on	Say how long the computer has been on	how long has the computer been on|how long has the computer been running
+?tell status	Say the current status of the machine	system status|machine status|computer status|pc status|check system status|what is my system status|what is the current status of my machine|what is the status of my machine|how is the system doing|check the status of my computer|what is the status of my pc|system report|give me a system report|give me the machine status|how is my pc doing|what is the current status of the system|give me the current status of the machine|give me the current status of my computer|what is the status of the computer|check my system|check system health|how is my computer doing|how is the computer running	how is my machine doing|give me a system overview
+?tell graphics	Say how busy the graphics card is	gpu usage|gpu status|graphics card status|check the graphics card|how busy is the gpu|how much video memory am i using
+?tell disk	Say how much space is left	how much space is left|how much disk space is left|check the disk space|how full is the disk|disk usage|storage left|free disk space	can i save more files
+?tell memory	Say how much memory is free	how much memory is free|how much memory is left|check the memory|ram usage|memory usage|how much ram is free|check ram
+?tell processor	Say how busy the computer is	how busy is the computer|how busy is the processor|check the processor|cpu usage|processor usage|check cpu usage|how busy is the cpu	why is the computer so slow
+?tell temperature	Say how hot the computer is	how hot is the computer|what is the temperature of the computer|is the computer hot|cpu temperature|check the temperature
+?tell time-on	Say how long the computer has been on	how long has the computer been on|how long has the computer been running|system uptime|uptime|check uptime
 ?tell system	Say which system this is	which linux is this|which system is this|about this computer
 
 ## Folders

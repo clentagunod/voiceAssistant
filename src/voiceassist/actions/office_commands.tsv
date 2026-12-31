@@ -56,8 +56,8 @@ AssignLayout?WhatLayout:long=18	Use the four content layout	four boxes layout|ch
 AssignLayout?WhatLayout:long=34	Use the six content layout	six boxes layout|change the layout to six content	six boxes on the slide
 
 ## Slideshow settings
-Presentation	Start the slideshow from the first slide	start the slideshow|play the slideshow|start the presentation from the beginning	present from the beginning|begin presenting|start the show
-PresentationCurrentSlide	Start the slideshow from this slide	present from this slide|play the slideshow from this slide|play from the current slide	present from here|continue the show from this slide
+Presentation	Start the slideshow from the first slide	start the slideshow|play the slideshow|play slideshow|play the slide show|play slide show|play the presentation|start the presentation from the beginning	present from the beginning|begin presenting|start the show
+PresentationCurrentSlide	Start the slideshow from this slide	present from this slide|play the slideshow from this slide|play the slide show from this slide|play from this slide|play from the current slide	present from here|continue the show from this slide
 RehearseTimings	Rehearse the timings	practice the timings	practice the presentation|measure how long i talk|time my talk
 PresentationDialog	Change the slideshow settings	slideshow settings
 CustomShowDialog	Choose a custom slideshow	custom slideshow	show only some of the slides

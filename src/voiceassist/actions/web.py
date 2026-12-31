@@ -1,6 +1,7 @@
 """Searches, websites and the browser. It opens what the desktop calls the default browser."""
 
 import re
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote
@@ -13,6 +14,11 @@ from voiceassist.actions.windows import Windows, app_of
 from voiceassist.system import run_tool, wait_for
 
 _GOOGLE = "https://www.google.com/search?q="
+_YOUTUBE = "https://www.youtube.com/"
+_LOOKUP_SECONDS = 8
+_ON_YOUTUBE = re.compile(r"\s+on you ?tube(?: music)?$", re.IGNORECASE)
+_ARTISTS_ALBUM = re.compile(r"(.+)['’]s album (.+)", re.IGNORECASE)
+_ALBUM_BY = re.compile(r"(.+) album by (.+)", re.IGNORECASE)
 _ADDRESS = re.compile(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?:/[\w.~/-]*)?")
 _SPOKEN_SIGNS = (
     (re.compile(r"\s*\b(?:dot|point)\b\s*"), "."),
@@ -74,6 +80,26 @@ class Web:
         """`address` is from the list and ends where the text belongs."""
         self.open(address + quote(text, safe=""))
         return f"Searching for {text}."
+
+    def play(self, kind: str, text: str) -> str:
+        """Open a song or start an album at its first available track."""
+        query = _ON_YOUTUBE.sub("", text.strip(" \t\n,.!?"))
+        if not query:
+            raise ActionError("Which song, artist or album should I play?")
+        # These fit “play …” because the word “album” is in the middle of the request.
+        if kind == "song":
+            if owned := _ARTISTS_ALBUM.fullmatch(query):
+                kind, query = "album", f"{owned[2]} by {owned[1]}"
+            elif named := _ALBUM_BY.fullmatch(query):
+                kind, query = "album", f"{named[1]} by {named[2]}"
+        script = str(Path(__file__).with_name("youtube.py"))
+        found = run_tool(sys.executable, "-I", script, kind, send=query, seconds=_LOOKUP_SECONDS)
+        if not found:
+            wanted = "album" if kind == "album" else "song"
+            self.search(_YOUTUBE + "results?search_query=", f"{query} {wanted}")
+            return "I couldn't start playback. I opened the YouTube search results."
+        self.open(f"{_YOUTUBE}watch?v={found}&autoplay=1")
+        return "Opening YouTube."
 
     def visit(self, address: str, said: str | None = None) -> str:
         """A website from the list, or one that was said: "example dot com"."""

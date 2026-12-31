@@ -65,7 +65,7 @@ app.add_typer(model_app, name="model")
 app.add_typer(profile_app, name="profile")
 app.add_typer(backup_app, name="backup")
 
-_EXTRAS = "recognition", "gpu", "language"  # what is off at first and needs a download
+_EXTRAS = "recognition", "gpu", "language", "replies"
 
 JsonOption = Annotated[bool, typer.Option("--json", help="Print JSON for use in scripts.")]
 
@@ -180,7 +180,7 @@ def test(
         _database() as database,
         build_assistant(database, show, listen=False, speak=speak) as assistant,
     ):
-        if database.get("language.enabled"):
+        if database.get("language.enabled") or (database.get("replies.enabled") and not dry_run):
             typer.echo("Loading the AI model…", err=True)
             assistant.wait_for_language()
         match = assistant.match(text)
@@ -238,7 +238,7 @@ def setup(
     with _database() as database:
         parts = parts_for_start(database)
         if extra:
-            parts = [database.get("language.model") if extra == LANGUAGE else extra]
+            parts = [database.get(f"{extra}.model") if extra in (LANGUAGE, "replies") else extra]
     _download(*parts)
 
 
@@ -353,14 +353,14 @@ def _check_gpu() -> str:
     return f"on, {graphics_card()}"
 
 
-def _check_language() -> str:
+def _check_language(purpose: str = "language") -> str:
     from voiceassist.runtime import load_language_model
 
     with _database() as database:
-        if not database.get("language.enabled"):
-            return "off, only the phrases count"
+        if not database.get(f"{purpose}.enabled"):
+            return "off, only the phrases count" if purpose == "language" else "off, usual replies"
         problems: list[str] = []
-        model = load_language_model(database, problems.append)
+        model = load_language_model(database, problems.append, purpose)
     if model is None:
         raise RuntimeError(problems[0])
     return f"on, uses {model.where_it_runs()}"
@@ -397,6 +397,7 @@ _CHECKS = (
     ("Voice recognition", _check_recognition),
     ("GPU acceleration", _check_gpu),
     ("Free wording", _check_language),
+    ("Qwen replies", lambda: _check_language("replies")),
     ("Actions", _check_actions),
     ("Commands", _check_commands),
     ("Files", _check_files),

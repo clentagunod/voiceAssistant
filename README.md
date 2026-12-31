@@ -25,12 +25,13 @@ python -m voiceassist setup    # downloads the voice models once (650 MB)
 python -m voiceassist doctor   # checks that everything works
 ```
 
-Three parts are optional. Download them here, or later on the **Models** page:
+You can download these optional parts here or later on the **Models** page.
 
 ```bash
 python -m voiceassist setup recognition   # obey only saved voices (27 MB)
 python -m voiceassist setup gpu           # use an NVIDIA graphics card (581 MB)
 python -m voiceassist setup language      # understand free wording, answer questions (1.3 GB)
+python -m voiceassist setup replies       # write replies locally with Qwen3.5 0.8B (533 MB)
 ```
 
 Keep Python at 3.12: LibreOffice's Python bridge on these systems only works with that version.
@@ -66,7 +67,7 @@ The **Actions** page lists everything, with a search box. Some examples:
 | Slideshow | "next slide", "go to slide 5", "go to the slide about chlorophyll", "black screen" |
 | Apps and windows | "open calculator", "close calculator", "switch to Firefox", "window on the left" |
 | Browser | "search Google for photosynthesis", "open YouTube", "new tab", "go to tab 3", "scroll down" |
-| Video and music | "pause", "skip ahead 30 seconds", "subtitles on", "what is playing" |
+| Video and music | "play a Kendrick Lamar song", "pause", "skip ahead 30 seconds", "subtitles on", "what is playing" |
 | Computer | "brightness 60 percent", "turn off the wifi", "how much battery is left", "take a screenshot" |
 | Power | "lock the screen", "put the computer to sleep", "shut down the computer" |
 | Clicking | "show numbers", "click 4", "click Sign in", "show grid" |
@@ -80,6 +81,58 @@ The box in front of an action decides when it works:
 - **Not ticked**: only after the name.
 
 *Say it my way* gives an action your own phrase. Your phrases are on the **Commands** page.
+
+## Choose how it replies
+
+On **Commands**, edit a command and enter one option per line under **Then reply**. For
+“next slide” you could enter three lines.
+
+```text
+Next slide.
+Moving on.
+Here’s the next one.
+```
+
+Save the command. It picks a line at random each time, avoiding the previous choice when
+there are alternatives. This also works in routines. A single reply stays the same.
+Use `{name}` for the assistant's current name and the same `{number}`, `{duration}` or
+`{text}` as in the phrase for a value you say. To make a greeting, choose **Only say the reply**.
+
+**Qwen replies** are off by default. To try them, open **Settings → Qwen replies**.
+
+1. Choose a reply model. The smallest is **Qwen3.5 0.8B**. Press *Download* if needed.
+2. Turn on **Let Qwen write replies**. Under **Personality and tone**, try “Be warm and
+   address me as Coach.” Higher **Variation** allows more variety.
+3. Press **Save settings**. If listening, the assistant restarts when it is free. Try
+   “Ana, introduce yourself”, “Ana, greet the class” if you added that command, or a question.
+
+Qwen writes greetings and ordinary confirmations from the request or the result of the action.
+It uses the assistant's name, your style and the **AI answers** preferences. It works offline.
+Your saved lines stay in place as a fallback while Qwen loads, is busy or can't answer.
+The assistant keeps confirmations that need a yes, errors, private actions, exact calculations
+and machine readings out of the rewrite. Generated words can be wrong and cannot run commands.
+Voice, volume, speed and beep settings still apply.
+
+**Free wording** separately controls whether a model can help *choose* an action. Selecting
+the same model for both features saves memory. Choosing different models loads both.
+
+### Give Qwen context
+
+Open **Settings → AI answers → Context for Qwen**. Describe the assistant's role, how you
+want it to speak, or facts it should use. For example, try these two lines.
+
+```text
+You are a voice assistant who helps me control my computer. Keep your answers short and friendly.
+Our team is called the Falcons. Call me Coach.
+```
+
+Press **Save settings**, then ask “Ana, what is our team called?” With **Qwen replies** or
+**Free wording** on, Qwen gets this context with every question it answers. **Qwen replies**
+also uses it for greetings and ordinary confirmations. It can't add commands or grant permissions.
+
+You can enter up to 2,000 characters. Changes apply to the next question without restarting.
+Clear the field and save to go back to the usual behavior. Keep private details out of the
+context because Qwen may say them aloud, and profiles and backups include the text.
 
 ## Files by number
 
@@ -120,6 +173,26 @@ Visual Studio Code and your folder, then say "Ana, open my project".
 "Close", "switch to", "minimize" and "maximize" work with the same names: "close calculator", "switch
 to my project". Closing your project leaves the other windows of Visual Studio Code open. Apps that
 are not ticked can be closed as well, but only after the name: "Ana, close Firefox".
+
+| Say | What happens |
+|---|---|
+| “Close an app” | It asks which one. Answer with the app name. |
+| “Close Firefox” | It asks Firefox to close its windows. Unsaved changes can still prompt you. |
+| “Close this app” | Closes just the current window. |
+| “Close all other windows” | Asks for confirmation first and keeps the active window. |
+| “What apps are running?” or “Which app is active?” | Reports apps with windows, without reading window titles. |
+| “Is Firefox open?” | Checks for windows, including minimized ones. Background services have no windows. |
+| “Put Calculator on the left”, “tile Firefox right”, “restore Firefox” | Arranges a named window. |
+
+## Machine status
+
+Say “Ana, system status” or “Ana, give me the current status of the machine”. The assistant
+reports processor usage, available memory, free space on your home drive, uptime, CPU temperature,
+battery and the last network status available from Linux. It skips unavailable readings.
+
+For a shorter answer, ask for “CPU usage”, “RAM usage”, “free disk space”, “CPU temperature”,
+“battery level” or “system uptime”. “GPU status” reports utilization, temperature and video
+memory on NVIDIA systems with `nvidia-smi`. “Check the internet connection” requests a fresh check.
 
 ## Sleep and wake
 
@@ -166,6 +239,23 @@ A single short word is harder to recognize than a whole sentence. If it often ig
 *Add a voice* again with the same name, or set *How sure it must be* to Relaxed.
 
 It is not a lock: a recording of your voice could fool it.
+
+## Play music on YouTube
+
+Say the assistant's name first, use **Talk**, or type the command.
+
+- “Ana, play a Kendrick Lamar song” picks a song by that artist.
+- “Ana, play Humble by Kendrick Lamar” asks for a specific song. You can also say
+  “Ana, play Yesterday on YouTube”.
+- “Ana, play the album Abbey Road by the Beatles” starts the album playlist at the first
+  available track. If you say “Ana, play an album”, it asks which one.
+
+Speech recognition stays on your computer. These requests send the search words to YouTube
+Music over the internet. The assistant opens the match on YouTube in your usual browser.
+If the browser blocks autoplay, press Play or allow autoplay for YouTube. If the lookup fails,
+the assistant opens YouTube search results and tells you.
+
+“Ana, search YouTube for …” still shows results. “Ana, play” resumes the current player.
 
 ## Browser and clicking
 
@@ -462,6 +552,11 @@ python -m voiceassist action list heart                # search what it can do
 python -m voiceassist action on app.open org.gnome.Calculator
 python -m voiceassist config set recognition.mode voice
 python -m voiceassist config set compute.device hardware
+python -m voiceassist config set replies.model Qwen3.5-0.8B
+python -m voiceassist config set replies.enabled on
+python -m voiceassist config set answers.context "You are my classroom assistant. Call me Coach."
+python -m voiceassist config set replies.instructions "Use a friendly tone."
+python -m voiceassist config set replies.temperature 0.5
 python -m voiceassist model list                       # what is downloaded, and what is in use
 python -m voiceassist model get whisper-base.en        # then: model use, or model delete
 python -m voiceassist profile use exam                 # restart the window after it
@@ -487,13 +582,19 @@ The Commands page saves your phrases in `data/commands.json`. You can edit it by
     {
       "phrases": ["they get {duration}"],
       "action": "timer.start",
-      "reply": "You have {duration}."
+      "replies": ["You have {duration}.", "The timer is set for {duration}."]
+    },
+    {
+      "phrases": ["greet the class"],
+      "action": "assistant.say",
+      "replies": ["Welcome, everyone!", "Hello, class. I'm {name}."]
     }
   ]
 }
 ```
 
-Leave out `reply` for a silent command.
+Use `reply` for one line or `replies` for a list. Leave both out to use the action's usual
+response, which can be silent. `assistant.say` always needs a reply, even with Qwen enabled.
 
 | Action | Target |
 |---|---|

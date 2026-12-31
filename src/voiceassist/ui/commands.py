@@ -2,7 +2,14 @@
 
 from collections.abc import Callable
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QHeaderView, QLineEdit, QPlainTextEdit
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLineEdit,
+    QPlainTextEdit,
+    QTextEdit,
+)
 
 from voiceassist.actions.apps import installed_apps
 from voiceassist.actions.catalog import ACTIONS, TargetKind
@@ -54,13 +61,21 @@ class CommandDialog(FormDialog):
             self.action.addItem(info.label, key)
         self.target = SearchBox()
         self.amount = QLineEdit()
-        self.reply = QLineEdit(current.reply if current else "")
-        self.reply.setPlaceholderText("Leave empty for no spoken reply")
+        self.reply = QTextEdit()
+        self.reply.setAcceptRichText(False)
+        self.reply.setPlainText("\n".join(current.replies) if current else "")
+        self.reply.setTabChangesFocus(True)
+        self.reply.setAccessibleName("Replies, one per line")
+        self.reply.setPlaceholderText("Leave empty for the usual reply")
+        self.reply.setMaximumHeight(120)
         self.form.addRow("When I say\n(one per line)", self.phrases)
         self.form.addRow("Do this", self.action)
         self.form.addRow("With", self.target)
         self.form.addRow("With", self.amount)
-        self.form.addRow("Then reply", self.reply)
+        self.form.addRow("Then reply\n(one per line)", self.reply)
+        self.form.addRow(
+            label("Picks one at random. Qwen replies can override these in Settings.", "muted")
+        )
 
         if current:
             self.action.setCurrentIndex(self.action.findData(current.action))
@@ -91,11 +106,17 @@ class CommandDialog(FormDialog):
         action, target = self.action.currentData(), self._chosen_target()
         if not target and ACTIONS[action].target in _SEARCHED:
             return "Choose one from the list next to “With”."
+        replies = list(
+            dict.fromkeys(
+                line.strip() for line in self.reply.toPlainText().splitlines() if line.strip()
+            )
+        )
         command = Command(
             [line.strip() for line in self.phrases.toPlainText().splitlines() if line.strip()],
             action,
             target,
-            self.reply.text().strip(),
+            replies[0] if replies else "",
+            tuple(replies[1:]),
         )
         commands = list(self._commands)
         if self._index is None:
@@ -167,7 +188,7 @@ class CommandsPage(Page):
         library = Library(self._database)
         fill(
             self.table,
-            [[" | ".join(c.phrases), library.describe(c), c.reply] for c in commands],
+            [[" | ".join(c.phrases), library.describe(c), " | ".join(c.replies)] for c in commands],
         )
         self._update_buttons()
 

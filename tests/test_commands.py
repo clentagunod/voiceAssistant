@@ -169,3 +169,31 @@ def test_a_new_user_starts_with_the_slide_commands(data):
     assert own_commands() == starter_commands()
     assert places(database) == {}
     database.close()
+
+
+def test_alternative_replies_round_trip(tmp_path):
+    path = tmp_path / "commands.json"
+    lines = ["Hello!", "Good to see you.", "How are you?"]
+    for commands in (
+        data_with(reply=lines),
+        {"commands": [{"phrases": ["hello"], "action": "assistant.say", "replies": lines}]},
+    ):
+        parsed = parse_commands(commands)
+        assert parsed[0].replies == tuple(lines)
+        save_commands(path, parsed)
+        assert json.loads(path.read_text())["commands"][0]["replies"] == lines
+        assert load_commands(path) == parsed
+    assert parse_commands(data_with(reply=["Hello", " Hello "]))[0].replies == ("Hello",)
+
+
+@pytest.mark.parametrize("replies", [[], [" "], [1], ["Hello", None], "Hi"])
+def test_invalid_reply_lists_are_rejected(replies):
+    with pytest.raises(CommandError):
+        parse_commands(
+            {"commands": [{"phrases": ["hello"], "action": "assistant.say", "replies": replies}]}
+        )
+
+
+def test_two_reply_fields_are_ambiguous():
+    with pytest.raises(CommandError, match="either"):
+        parse_commands(data_with(replies=["Hi again"]))

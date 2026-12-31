@@ -15,6 +15,7 @@ dependencies = [
     "sounddevice>=0.5,<1",
     "rapidfuzz>=3.10,<5",
     "typer>=0.15,<1",
+    "ytmusicapi>=1.12,<2",
 ]
 
 [project.optional-dependencies]

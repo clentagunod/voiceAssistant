@@ -50,6 +50,8 @@ def parts_in_use(database: Database) -> set[str]:
     parts = {*parts_for_start(database), database.get("voice.model")}
     if database.get("language.enabled"):
         parts.add(database.get("language.model"))
+    if database.get("replies.enabled"):
+        parts.add(database.get("replies.model"))
     if database.get("recognition.mode") == "voice":
         parts.add("recognition")
     if database.get("compute.device") == "hardware":
@@ -123,9 +125,19 @@ def build_assistant(
             require_recognition_model()
             recognize.require_a_voice()
     embedder = Embedder(models_dir() / "minilm")
-    language = None
+
+    def notify(message: str) -> None:
+        on_event(Notice(message))
+
+    language = reply_model = None
     if database.get("language.enabled"):
-        language = load_language_model(database, lambda message: on_event(Notice(message)))
+        language = load_language_model(database, notify)
+    if database.get("replies.enabled"):
+        same_model = database.get("language.model") == database.get("replies.model")
+        if database.get("language.enabled") and same_model:
+            reply_model = language
+        else:
+            reply_model = load_language_model(database, notify, "replies")
     scores = database.get("matcher.run_score"), database.get("matcher.ask_score")
     library = Library(database)
     return Assistant(
@@ -140,20 +152,24 @@ def build_assistant(
         library=library,
         others=Matcher(embedder, *scores),
         language=language,
+        reply_model=reply_model,
         may_be_called=may_be_called,
         asleep=asleep,
     )
 
 
-def load_language_model(database: Database, notify: Callable[[str], None]):
+def load_language_model(
+    database: Database, notify: Callable[[str], None], purpose: str = "language"
+):
     """None if it isn't downloaded, because everything else works without it."""
     from voiceassist.core.language import LanguageModel
 
-    model = database.get("language.model")
+    model = database.get(f"{purpose}.model")
     if missing_models(models_dir(), model):
+        effect = "I'll use saved replies" if purpose == "replies" else "only the phrases count"
         notify(
-            "The AI model is not downloaded yet, so only the phrases count. Get it in Settings, or "
-            "run: voiceassist setup language"
+            f"{model} isn't downloaded, so {effect}. Get it in Settings or run "
+            f"voiceassist setup {purpose}."
         )
         return None
     program, weights = (models_dir() / file.path for file in PARTS[model])

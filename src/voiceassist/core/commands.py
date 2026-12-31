@@ -27,12 +27,19 @@ class Command:
     action: str
     target: str = ""
     reply: str = ""
+    alternatives: tuple[str, ...] = ()
+
+    @property
+    def replies(self) -> tuple[str, ...]:
+        return (self.reply, *self.alternatives) if self.reply else ()
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {"phrases": self.phrases, "action": self.action}
         if self.target:
             data["target"] = self.target
-        if self.reply:
+        if self.alternatives:
+            data["replies"] = list(self.replies)
+        elif self.reply:
             data["reply"] = self.reply
         return data
 
@@ -44,16 +51,19 @@ def starter_commands() -> list[Command]:
             ["next", "next slide", "next slide please", "go to the next slide"],
             "presentation.next",
             reply="Next slide.",
+            alternatives=("Moving on.", "Here’s the next slide."),
         ),
         Command(
             ["previous slide", "go to the previous slide", "go back"],
             "presentation.previous",
             reply="Going back.",
+            alternatives=("Back one slide.", "Here’s the previous slide."),
         ),
         Command(
             ["close the presentation", "end the slideshow"],
             "presentation.close",
             reply="Closing the presentation.",
+            alternatives=("Slideshow ended.", "That’s the end of the slides."),
         ),
     ]
 
@@ -113,14 +123,26 @@ def _parse_command(raw: Any, number: int) -> Command:
     if not isinstance(action, str) or action not in ACTIONS:
         raise CommandError(f"{where}: unknown action “{action}”. Use one of: {', '.join(ACTIONS)}")
     target = raw.get("target", "")
-    reply = raw.get("reply", "")
-    if not isinstance(target, str) or not isinstance(reply, str):
-        raise CommandError(f"{where}: “target” and “reply” must be text")
+    if not isinstance(target, str):
+        raise CommandError(f"{where}: “target” must be text")
+    if "reply" in raw and "replies" in raw:
+        raise CommandError(f"{where}: use either “reply” or “replies”")
+    reply = raw.get("replies", raw.get("reply", ""))
+    if isinstance(reply, list):
+        if not reply:
+            raise CommandError(f"{where}: “replies” needs at least one reply")
+        replies = list(dict.fromkeys(_text(line, f"{where}: reply") for line in reply))
+    elif "replies" in raw:
+        raise CommandError(f"{where}: “replies” must be a list of texts")
+    elif isinstance(reply, str):
+        replies = [reply.strip()]
+    else:
+        raise CommandError(f"{where}: “reply” must be text or a list of texts")
     _check_target(where, action, target)
     _check_slots(where, phrases, slot_for(action, target))
-    if action == "assistant.say" and not reply.strip():
+    if action == "assistant.say" and not replies[0]:
         raise CommandError(f"{where}: “assistant.say” needs a reply to say")
-    return Command(phrases, action, target, reply.strip())
+    return Command(phrases, action, target, replies[0], tuple(replies[1:]))
 
 
 def _check_target(where: str, action: str, target: str) -> None:

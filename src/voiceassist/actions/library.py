@@ -7,7 +7,7 @@ Apps are different, because opening one is a matter of trust: switched off means
 
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache, cached_property
 from itertools import chain
 
@@ -183,7 +183,7 @@ class Library:
         Phrases with free text are not here. "Note …" begins too many ordinary sentences.
         """
         own = list(own)
-        commands = [Command(_fixed(c.phrases), c.action, c.target, c.reply) for c in own]
+        commands = [replace(c, phrases=_fixed(c.phrases)) for c in own]
         taken = _phrases_of(own)
         for item in filter(self.is_on, self.items):
             phrases = [p for p in _fixed(item.phrases) if normalize(p) not in taken]
@@ -198,20 +198,17 @@ class Library:
         """What needs the name first. Apps that are not allowed are here to say so."""
         own = list(own)
         taken = _phrases_of(own)
-        replies = {(c.action, c.target): c.reply for c in reversed(own)}
-        commands = [
-            Command(phrases, c.action, c.target, c.reply)
-            for c in own
-            if (phrases := _free(c.phrases))
-        ]
+        originals = {(c.action, c.target): c for c in reversed(own)}
+        commands = [replace(c, phrases=phrases) for c in own if (phrases := _free(c.phrases))]
         for item in self.items:
             known = _free(item.phrases) if self.is_on(item) else item.phrases
             if phrases := [p for p in (*known, *item.casual) if normalize(p) not in taken]:
                 # The first one keeps a phrase: "open spotify" is the website, not a locked app.
                 taken.update(map(normalize, phrases))
-                command = item.command(phrases)
-                command.reply = replies.get((item.action, item.target), "")
-                commands.append(command)
+                original = originals.get((item.action, item.target))
+                commands.append(
+                    replace(original, phrases=phrases) if original else item.command(phrases)
+                )
         return commands
 
     def in_a_mode(self) -> dict[str, Command]:

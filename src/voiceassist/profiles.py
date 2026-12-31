@@ -135,12 +135,12 @@ def _without_our_word(name: str) -> str:
 def _leave_out_what_is_missing(database: Database, settings: dict[str, Any]) -> list[str]:
     """Otherwise, the assistant could not start any more. Says what is left out."""
     problems = []
-    for job, key in CHOSEN_BY.items():
+    for job, key in {**CHOSEN_BY, "replies": "replies.model"}.items():
         model = settings.get(key)
         if model is None or is_model_here(models_dir(), model):
             continue
         del settings[key]
-        if job != LANGUAGE or settings.get("language.enabled"):
+        if job not in (LANGUAGE, "replies") or settings.get(f"{job}.enabled"):
             name = known.name if (known := find_model(model)) else model
             problems.append(f"{name} isn't downloaded, so I keep the model that I have.")
     if settings.get("recognition.mode") == "voice":

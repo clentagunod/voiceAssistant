@@ -32,7 +32,11 @@ from voiceassist.ui.widgets import Page, button, confirm, label, restyle
 _SECTIONS = (
     (SPEECH, "Understanding speech", "Whisper writes down what you say."),
     (VOICE, "The voice that answers", "Download one to listen to it."),
-    (LANGUAGE, "AI for your own words", "It also answers questions and writes summaries."),
+    (
+        LANGUAGE,
+        "AI for your own words",
+        "Use selects Free wording. Choose a reply model in Settings.",
+    ),
     (PART, "Other parts", "Only needed while Settings uses them."),
 )
 _SAMPLE = "Hello, this is how I sound. Slide five. You have ten minutes left."
@@ -120,20 +124,33 @@ class ModelCard(QWidget):
         used = self.model.key in parts_in_use(self._database)
         loaded = self.model.key in self._engine.models
         self.is_used = used and here
-        self.needs_restart = self.is_used and self._engine.is_running and not loaded
+        replies_only = False
+        ready = loaded
+        if self.model.job == LANGUAGE:
+            chosen = (
+                self._database.get("language.enabled")
+                and self._database.get("language.model") == self.model.key
+            )
+            replies_only = used and not chosen
+            ready = loaded and (not chosen or self._engine.free_wording == self.model.key)
+            self.use.setText("Use for Free wording" if replies_only else "Use")
+            self.use.setAccessibleName(f"{self.use.text()} {self.model.name}")
+        self.needs_restart = self.is_used and self._engine.is_running and not ready
         self.can_be_used = here and not used and self.model.job in CHOSEN_BY
         text = ""
         if used and not here:
             text = "" if self.is_downloading else "Needed"
         elif used:
             text = "In use after a restart" if self.needs_restart else "In use"
+            if replies_only and not self.needs_restart:
+                text = "In use for replies"
         elif loaded:
             text = "In use until a restart"
         self.state.setText(text)
         self.state.setVisible(bool(text))
         restyle(self.state, "good" if self.is_used else "muted")
         self.listen.setVisible(here and self.model.job == VOICE)
-        self.use.setVisible(self.can_be_used)
+        self.use.setVisible(self.can_be_used or (here and replies_only))
         self.restart.setVisible(self.needs_restart)
         self.delete.setVisible(here and not (used or loaded) and bool(self.model.files))
         self.download.setVisible(not here and not self.is_downloading)

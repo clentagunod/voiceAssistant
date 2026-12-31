@@ -160,7 +160,7 @@ def weigh(idea: Idea, candidates: Iterable[Candidate], said: str) -> list[Candid
 
 def what_it_does(command: Command) -> tuple[str, ...]:
     """The same for a command in two lists, where it has different phrases."""
-    return command.action, command.target, command.reply
+    return command.action, command.target, *command.replies
 
 
 def _without_a_phrase(command: Command, said: str) -> Candidate:
@@ -224,8 +224,8 @@ class LanguageModel:
         self._thread: threading.Thread | None = None
 
     def offer(self, choices: Sequence[Choice]) -> None:
-        """Pick from these from now on. The model needs some seconds to read them."""
-        if choices == self._choices:
+        """Pick from these from now on. An empty list starts it just for writing."""
+        if self._thread is not None and choices == self._choices:
             return
         with self._lock:
             self._choices = choices
@@ -248,26 +248,44 @@ class LanguageModel:
         most_tokens: int,
         grammar: str = "",
         patience: float | None = None,
+        *,
+        temperature: float = 0,
+        seconds: float | None = None,
+        examples: Sequence[tuple[str, str]] = (),
     ) -> str | None:
         """Free text about something else, such as an answer to a question, in one or more lines.
 
         If the tokens don't suffice, it ends after the last whole sentence or line. A `grammar` in
         llama.cpp's own form allows nothing else. None while the model isn't ready. Other threads
         may use this too, for longer work. Raises TimeoutError if they are still not done after
-        `patience` seconds.
+        `patience` seconds. With a short `seconds` limit, a slow reply may be skipped without
+        stopping the model that other tasks share.
         """
         text = text[:_LONGEST_TEXT]
+        prompt = _message("system", _harmless(task))
+        for question, answer in examples:
+            prompt += _message("user", _harmless(question)) + _reply(_harmless(answer))
+        prompt += _message("user", _harmless(text)) + _reply()
+        limit = seconds or (
+            max(_WRITING_SECONDS, most_tokens / _TOKENS_PER_SECOND)
+            + len(text) / _LETTERS_PER_SECOND
+        )
         # If it waited at the server, its time limit would run already, and that stops the model.
         with self._line.turn(patience):
-            return self._ask(lambda server: _write(server, task, text, most_tokens, grammar))
+            return self._ask(
+                lambda server: _write(server, prompt, most_tokens, grammar, temperature, limit),
+                may_time_out=seconds is not None,
+            )
 
-    def _ask[T](self, use: Callable[["_Server"], T]) -> T | None:
+    def _ask[T](self, use: Callable[["_Server"], T], may_time_out: bool = False) -> T | None:
         server = self._server
         if not self._ready.is_set() or server is None:
             return None
         try:
             return use(server)
         except LanguageError as error:
+            if may_time_out and isinstance(error.__cause__, TimeoutError):
+                raise TimeoutError from None
             if self._closed.is_set():
                 return None
             log.warning("The language model stopped: %s", error)
@@ -351,8 +369,10 @@ class LanguageModel:
             server.wait_until_loaded(self._closed)
             while not self._closed.is_set():
                 self._changed.clear()
-                self._task = _Task.that_fits(server, self._choices)
-                self._task.prepare(server)
+                choices = self._choices
+                self._task = _Task.that_fits(server, choices) if choices else None
+                if self._task:
+                    self._task.prepare(server)
                 with self._lock:
                     if not self._changed.is_set():
                         self._ready.set()
@@ -450,21 +470,29 @@ class _Task:
         return Idea(wish, self._commands.get(title), certainty, self._known)
 
 
-def _write(server: "_Server", task: str, text: str, most_tokens: int, grammar: str) -> str:
-    prompt = _message("system", _harmless(task)) + _message("user", _harmless(text)) + _reply()
+def _write(
+    server: "_Server",
+    prompt: str,
+    most_tokens: int,
+    grammar: str,
+    temperature: float,
+    seconds: float,
+) -> str:
     answer = server.ask(
         "/completion",
         {
             "prompt": prompt,
-            "temperature": 0,
+            "temperature": temperature,
             "n_predict": most_tokens,
             "stop": [_END],
             "id_slot": _FOR_WRITING,
             **({"grammar": grammar} if grammar else {}),
         },
-        max(_WRITING_SECONDS, most_tokens / _TOKENS_PER_SECOND) + len(text) / _LETTERS_PER_SECOND,
+        seconds,
     )
-    written = _MARKUP.sub("", str(answer.get("content", "")))
+    if not isinstance(answer.get("content"), str):
+        return ""
+    written = _MARKUP.sub("", answer["content"])
     if answer.get("stop_type") == "limit":
         ends = [found.end() for found in re.finditer(r"[.!?](?!\S)|\n", written)]
         written = written[: ends[-1]] if ends else written

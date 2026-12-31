@@ -241,3 +241,17 @@ def test_only_what_is_selected_in_this_window_is_read(start, desktop):
     assert wait_for(finder.selected, 3) == "Plants need light – and water."
     start("other")
     assert finder.selected() == ""  # It was selected in another window.
+
+
+def test_app_management_uses_only_the_requested_windows(start, desktop):
+    from voiceassist.actions.windows import Windows
+
+    start("notepad")
+    start("sketchpad")
+    apps = Windows(desktop)
+    assert "Sketchpad" in apps.do("current")
+    assert "Notepad" in apps.status("notepad")
+    apps.with_named("close", "notepad")
+    assert [w.title for w in desktop.windows()] == ["sketchpad"]
+    apps.do("close")
+    assert desktop.windows() == []

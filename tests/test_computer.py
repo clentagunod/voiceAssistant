@@ -6,6 +6,7 @@ Nothing here is real. test_desktop.py tries windows and keys on a virtual screen
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -522,3 +523,150 @@ def test_what_people_say_is_understood(assistant, said, target, value):
     match = assistant.match(said)
     assert match.decision.name == "RUN" and match.command.target.startswith(target)
     assert match.value == value or str(match.value).startswith(str(value))
+
+
+def test_status_uses_available_measurements_only(do, monkeypatch, tools):
+    tools.answers["nmcli networking connectivity"] = "full"
+    monkeypatch.setattr(machine, "_read", lambda _: "")
+    monkeypatch.setattr(machine, "_BATTERIES", Path("/nonexistent"))
+    monkeypatch.setattr(
+        machine.shutil,
+        "disk_usage",
+        lambda _: SimpleNamespace(free=3_000_000_000, total=8_000_000_000),
+    )
+    answer = do("tell status")
+    assert "gigabytes are free" in answer and "internet works" in answer
+    assert "battery" not in answer and "processor" not in answer
+    assert tools.ran == ["nmcli networking connectivity"]
+    with pytest.raises(ActionError, match="measurement"):
+        do("tell memory")
+
+    def unreadable(_):
+        raise OSError
+
+    monkeypatch.setattr(machine.shutil, "disk_usage", unreadable)
+    tools.answers.clear()
+    with pytest.raises(ActionError, match="status"):
+        do("tell status")
+
+
+def test_status_includes_cpu_memory_disk_uptime_and_sensors(do, monkeypatch, tmp_path):
+    times = iter(["cpu 1 0 0 3 0", "cpu 2 0 0 6 0"])
+    data = {
+        "meminfo": "MemAvailable:  1000000 kB\nMemTotal:  2000000 kB",
+        "uptime": "86520.5 90000",
+        "name": "coretemp",
+        "temp1_input": "51000",
+        "capacity": "88",
+        "status": "Charging",
+    }
+    (tmp_path / "BAT0").mkdir()
+    for key in ("_BATTERIES", "_SENSORS"):
+        monkeypatch.setattr(machine, key, tmp_path)
+    monkeypatch.setattr(
+        machine, "_read", lambda p: next(times) if p.name == "stat" else data[p.name]
+    )
+    answer = do("tell status")
+    for part in (
+        "25 percent busy",
+        "2.0 gigabytes of memory",
+        "gigabytes are free",
+        "1 day and 2 minutes",
+        "51 degrees",
+        "88 percent and charging",
+    ):
+        assert part in answer
+
+
+def test_graphics_status_needs_the_driver(do, tools):
+    with pytest.raises(ActionError, match="NVIDIA"):
+        do("tell graphics")
+    tools.answers["nvidia-smi"] = "14, 1500, 4096, 53.87"
+    answer = do("tell graphics")
+    assert "14 percent" in answer and "1500 of 4096" in answer and "54 degrees" in answer
+
+
+def test_app_status_does_not_use_titles(do, desktop):
+    desktop.open.append(window("firefox", "Private notes", 3))
+    assert do("window current") == "The active app is Calculator."
+    assert do("app status {text}", "Firefox") == "Firefox Web Browser has 2 windows open."
+    assert do("app status {text}", "Private notes") == "I don't see any open windows for that app."
+    assert desktop.done == []
+
+
+def test_closing_an_ambiguous_app_never_picks_one(do, desktop):
+    desktop.open.append(window("brave", "Email", 3))
+    with pytest.raises(ActionError, match="More than one"):
+        do("quit {text}", "the browser")
+    assert desktop.done == []
+
+
+def test_close_this_app_reports_unsaved_work(do, desktop, monkeypatch):
+    desktop.asking.add(1)
+    monkeypatch.setattr("voiceassist.actions.windows._CLOSING_SECONDS", 0.01)
+    with pytest.raises(ActionError, match="still open"):
+        do("window close")
+    assert len(desktop.open) == 2 and len(desktop.done) == 1
+
+
+def test_apps_can_be_tiled_restored_and_closed(do, desktop):
+    calculator, firefox = desktop.open
+    do("app right {text}", "Firefox")
+    do("app restore {text}", "Firefox")
+    do("window close-others")
+    assert desktop.open == [calculator]
+    assert desktop.done == [("tile", firefox, "right"), ("restore", firefox), ("close", firefox)]
+
+
+@pytest.mark.models
+@pytest.mark.parametrize(
+    ("said", "target", "value"),
+    [
+        ("give me the current status of the machine", "tell status", None),
+        ("what is the status of my machine", "tell status", None),
+        ("how is the system doing", "tell status", None),
+        ("system status", "tell status", None),
+        ("CPU usage", "tell processor", None),
+        ("GPU status", "tell graphics", None),
+        ("close app Firefox", "quit {text}", "Firefox"),
+        ("close the application Calculator", "quit {text}", "Calculator"),
+        ("close this app", "window close", None),
+        ("which app is active", "window current", None),
+        ("is Firefox running", "app status {text}", "Firefox"),
+        ("put Calculator on the left", "app left {text}", "Calculator"),
+        ("restore Firefox", "app restore {text}", "Firefox"),
+    ],
+)
+def test_system_requests(assistant, said, target, value):
+    match = assistant.match(said)
+    assert match.decision.name == "RUN"
+    assert (match.command.target, match.value) == (target, value)
+
+
+def test_closing_by_name_or_after_a_question(make_assistant, desktop, database, library):
+    from conftest import word_vectors
+
+    assistant = make_assistant(
+        runner=ActionRunner(database, desktop=desktop),
+        library=library,
+        others=Matcher(word_vectors, 0.72, 0.60),
+    )
+    assert assistant.handle("Ana, close an app").kind == "asked"
+    assert not desktop.done
+    assert assistant.handle("Firefox").message == "Closing Firefox Web Browser."
+    assert [w.id for w in desktop.open] == [1]
+    assert assistant.handle("Ana, close all other windows").kind == "asked"
+    assert assistant.handle("no").kind == "cancelled"
+    assert assistant.handle("Ana, close the current app").message == "Closing Calculator."
+    assert not desktop.open
+
+
+@pytest.mark.models
+def test_asking_about_an_allowed_app_never_opens_it(assistant, commands, library):
+    library.switch(library.find("app.open", "calculator"), True)
+    assistant.load(commands)
+    assert assistant.handle("is calculator open", voice="Clent") is None
+    outcome = assistant.handle("Ana, is Calculator open?")
+    assert outcome.kind == "done"
+    assert outcome.match.command.target == "app status {text}"
+    assert assistant.test.runner.ran == [("computer.run", "Calculator")]

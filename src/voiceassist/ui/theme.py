@@ -83,11 +83,11 @@ QPushButton#primary:disabled {{ background: #a7c9c8; border-color: #a7c9c8; }}
 QPushButton#danger {{ color: {DANGER}; }}
 QPushButton#danger:disabled {{ color: {DISABLED}; }}
 
-QLineEdit, QPlainTextEdit {{
+QLineEdit, QPlainTextEdit, QTextEdit {{
     background: {CARD}; border: 1px solid {LINE}; border-radius: 6px; padding: 7px 9px;
     selection-background-color: {ACCENT}; selection-color: white;
 }}
-QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {ACCENT}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus {{ border-color: {ACCENT}; }}
 QLineEdit:disabled {{ background: {PAGE}; color: {DISABLED}; }}
 /* Drawn by Fusion with the palette below: styled borders would remove their arrows. */
 QComboBox, QAbstractSpinBox {{ min-height: 32px; }}

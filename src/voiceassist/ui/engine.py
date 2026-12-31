@@ -58,6 +58,7 @@ class Engine(QObject):
         self._live_words = False
         self._start_asleep = False
         self.models: set[str] = set()  # what a running assistant has loaded
+        self.free_wording = ""  # A loaded Qwen model may only be writing replies.
         self.mood = Mood.OFF
         # Both circles follow mood_changed, so they can never show different states.
         self.loading.connect(self._on_loading)
@@ -171,6 +172,9 @@ class Engine(QObject):
     @Slot()
     def _on_loading(self) -> None:
         self.models = parts_in_use(self._database)
+        self.free_wording = (
+            self._database.get("language.model") if self._database.get("language.enabled") else ""
+        )
         self._set_mood(Mood.WORKING)
 
     @Slot(object)
@@ -191,6 +195,7 @@ class Engine(QObject):
     def _on_finished(self) -> None:
         self._running = False
         self.models = set()
+        self.free_wording = ""
 
     def _set_mood(self, mood: Mood) -> None:
         if mood is not self.mood:

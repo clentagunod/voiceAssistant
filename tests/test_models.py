@@ -741,3 +741,27 @@ def test_setup_gets_what_the_settings_ask_for(small, run, folder):
     assert missing_models(folder, "Qwen3.5-2B") != []
     assert "Unknown part “x”" in run("setup", "x")[2]
     assert "must be one of" in run("config", "set", "whisper.model", "whisper-huge")[2]
+
+
+def test_reply_download_does_not_enable_free_wording(small, run, folder, database):
+    assert "Done." in run("setup", "replies")[1]
+    assert missing_models(folder, "Qwen3.5-0.8B") == []
+    assert missing_models(folder, "Qwen3.5-2B")
+    assert not database.get("replies.enabled")
+    assert not database.get("language.enabled")
+
+
+def test_a_reply_model_can_also_be_chosen_for_free_wording(qtbot, page, folder, database):
+    key = database.get("replies.model")
+    download_models(folder, key)
+    database.set("replies.enabled", True)
+    page.refresh()
+    card = page.cards[key]
+    assert offers(card) == ["In use for replies", "Use for Free wording"]
+    assert not database.get("language.enabled")
+    page._engine._running = True
+    page._engine.models = {key, SMALL, HFC}
+    click(qtbot, card.use)
+    assert database.get("language.enabled") and database.get("language.model") == key
+    assert offers(card) == ["In use after a restart", "Restart now"]
+    page._engine.finished.emit()

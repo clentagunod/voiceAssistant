@@ -22,3 +22,5 @@ class Abilities:
     notify: Callable[[str], None] = lambda _text: None  # show something, and hide it with ""
     # After settings were changed. True if some of them only count when it starts again.
     use_settings: Callable[[bool], None] = lambda _starts_again: None
+    # When Qwen replies are on, questions can use their model even without free wording.
+    answer: Callable[[str, str, int], str] | None = None

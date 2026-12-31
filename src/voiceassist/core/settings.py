@@ -167,12 +167,59 @@ SETTINGS: tuple[Setting, ...] = (
         hidden=True,  # chosen on the Models page, like the next two
     ),
     Setting(
+        "replies.enabled",
+        False,
+        "Qwen replies",
+        "Let Qwen write replies",
+        "Write a fresh reply on this computer instead of using your saved lines. Works even "
+        "with Free wording off. While Qwen is busy or unavailable, the usual replies still work.",
+        needs_restart=True,
+    ),
+    Setting(
+        "replies.model",
+        "Qwen3.5-0.8B",
+        "Qwen replies",
+        "Reply model",
+        "The smallest model uses the least memory. Choosing the same model as Free wording "
+        "lets both features share one copy.",
+        choices=tuple(model.key for model in models_for(LANGUAGE)),
+        names=tuple(model.name for model in models_for(LANGUAGE)),
+        needs_restart=True,
+    ),
+    Setting(
+        "replies.instructions",
+        "",
+        "Qwen replies",
+        "Personality and tone",
+        "For example, “Be warm and call me Coach.” Also uses the assistant’s name and your "
+        "preferences under AI answers. Keep private information out of these instructions.",
+        longest=300,
+    ),
+    Setting(
+        "replies.temperature",
+        0.65,
+        "Qwen replies",
+        "Variation",
+        "Choose 0 for consistent wording or up to 1 for more variety.",
+        minimum=0,
+        maximum=1,
+    ),
+    Setting(
+        "answers.context",
+        "",
+        "AI answers",
+        "Context for Qwen",
+        "Tell Qwen what role to play, how to speak and what to keep in mind for answers, "
+        "greetings and confirmations. Leave out private details.",
+        longest=2000,
+    ),
+    Setting(
         "answers.length",
         "short",
         "AI answers",
         "Length of an answer",
-        "When you ask it something, such as “why is the sky blue”. This needs “Understand my own "
-        "words”. The longer the answer, the more mistakes it makes. “Stop” ends it in a pause.",
+        "For questions like “why is the sky blue”, with Free wording or Qwen replies on. "
+        "The longer the answer, the more mistakes it makes. “Stop” ends it in a pause.",
         choices=("short", "detailed"),
         names=("Short: one or two sentences", "Detailed: four to six sentences"),
     ),

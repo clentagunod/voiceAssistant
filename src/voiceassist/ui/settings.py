@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLineEdit,
+    QPlainTextEdit,
     QScrollArea,
     QSpinBox,
     QVBoxLayout,
@@ -45,6 +46,7 @@ class SettingsPage(Page):
         self.voices = VoicesPanel(database, engine, on_change)
         self.gpu = GpuPanel()
         self.language = LanguagePanel(database)
+        self.replies = LanguagePanel(database, "replies.model")
         self.microphone = MicrophonePanel(
             database, engine, lambda: self.fields["audio.quiet_limit"].value()
         )
@@ -53,6 +55,7 @@ class SettingsPage(Page):
         self._panels = {
             "Voice recognition": self.voices,
             "Free wording": self.language,
+            "Qwen replies": self.replies,
             "GPU acceleration": self.gpu,
         }
 
@@ -75,6 +78,11 @@ class SettingsPage(Page):
                 if setting.group in self._panels:
                     layout.addWidget(self._panels[setting.group])
             self._add_field(groups[setting.group], setting)
+        reply_model = self.fields["replies.model"]
+        reply_model.currentIndexChanged.connect(
+            lambda: self.replies.show_model(reply_model.currentData())
+        )
+        self.replies.download.finished.connect(self._reply_downloaded)
         layout.addWidget(label("Backup", "section"))
         layout.addWidget(self.backup)
         layout.addStretch()
@@ -108,6 +116,17 @@ class SettingsPage(Page):
             box.addWidget(device)
         if note:
             box.addWidget(label(note, "muted"))
+        if isinstance(field, QPlainTextEdit) and setting.longest:
+            count = label(name="muted")
+            count.setAlignment(Qt.AlignmentFlag.AlignRight)
+
+            def update_count() -> None:
+                length = len(field.toPlainText().strip())
+                count.setText(f"{length:,} / {setting.longest:,} characters")
+                restyle(count, "error" if length > setting.longest else "muted")
+
+            field.textChanged.connect(update_count)
+            box.addWidget(count)
         name = label(setting.label, wrap=True)
         name.setFixedWidth(190)
         form.addRow(name, box)
@@ -129,6 +148,16 @@ class SettingsPage(Page):
         self.refresh()
         self._on_change()
 
+    def _reply_downloaded(self) -> None:
+        model = self.fields["replies.model"].currentData()
+        self.replies.show_model(model)
+        if (
+            self._database.get("replies.enabled")
+            and model == self._database.get("replies.model")
+            and not self.replies.download.is_needed
+        ):
+            self._on_change(True)
+
     def _refresh_panels(self) -> None:
         for panel in (self.profiles, *self._panels.values(), self.backup):
             panel.refresh()
@@ -143,8 +172,13 @@ class SettingsPage(Page):
 
     def save(self) -> bool:
         """Returns whether everything was right."""
+        values = {key: _read(field) for key, field in self.fields.items()}
+        restart = values["replies.enabled"] != self._database.get("replies.enabled") or (
+            values["replies.enabled"]
+            and values["replies.model"] != self._database.get("replies.model")
+        )
         try:
-            self._database.set_many({key: _read(field) for key, field in self.fields.items()})
+            self._database.set_many(values)
         except SettingError as error:
             self._say(f"Not saved: {error}", "error")
             return False
@@ -155,7 +189,10 @@ class SettingsPage(Page):
             self._say(f"Saved, but starting with the computer can't be changed: {error}", "error")
         else:
             self._say("Settings saved.")
-        self._on_change()
+        if restart:
+            self._on_change(True)
+        else:
+            self._on_change()
         return True
 
     def _say(self, text: str, name: str = "muted") -> None:
@@ -172,6 +209,16 @@ class _DoubleSpinBox(NoScroll, QDoubleSpinBox):
 
 
 def _make_field(setting: Setting) -> QWidget:
+    if setting.key == "answers.context":
+        field = QPlainTextEdit()
+        field.setPlaceholderText(
+            "You are a voice assistant who helps me control my computer.\n"
+            "Speak calmly and explain things in simple steps."
+        )
+        field.setAccessibleDescription(setting.help)
+        field.setTabChangesFocus(True)
+        field.setFixedHeight(120)
+        return field
     if setting.choices:
         box = ComboBox()
         for value, name in zip(setting.choices, setting.names or setting.choices, strict=True):
@@ -200,6 +247,8 @@ def _read(field: QWidget) -> Any:
         return field.currentData()
     if isinstance(field, QLineEdit):
         return field.text()
+    if isinstance(field, QPlainTextEdit):
+        return field.toPlainText()
     if isinstance(field, QDoubleSpinBox):
         return round(field.value(), 2)
     return field.value()
@@ -212,5 +261,7 @@ def _write(field: QWidget, value: Any) -> None:
         field.choose(value, "System default" if value == "" else "The saved one")
     elif isinstance(field, QLineEdit):
         field.setText(value)
+    elif isinstance(field, QPlainTextEdit):
+        field.setPlainText(value)
     else:
         field.setValue(value)

@@ -19,7 +19,10 @@
         "go forward"
       ],
       "action": "presentation.next",
-      "reply": "Next slide."
+      "replies": [
+        "Next slide.",
+        "Next."
+      ]
     },
     {
       "phrases": [

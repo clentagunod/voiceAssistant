@@ -32,8 +32,9 @@ from voiceassist.core.commands import Command, slot_for
 from voiceassist.core.hearing import Hearing, Name
 from voiceassist.core.language import STILL_LOADING, STILL_WRITING, LanguageModel, weigh
 from voiceassist.core.matcher import Decision, Match, Matcher, decide
-from voiceassist.core.numbers import QUESTIONS, TEXT, example, fill_in, find_answer
+from voiceassist.core.numbers import QUESTIONS, TEXT, example, find_answer
 from voiceassist.core.recognition import Recognized, VoiceCheck
+from voiceassist.core.replies import Replies
 from voiceassist.core.rights import EVERYTHING, refusal
 from voiceassist.core.text import normalize, words
 from voiceassist.storage.database import Database
@@ -224,6 +225,7 @@ class Assistant:
         language: LanguageModel | None = None,
         may_be_called: Callable[[np.ndarray, Name], bool] | None = None,
         asleep: bool = False,
+        reply_model: LanguageModel | None = None,
     ) -> None:
         """`commands` are the user's own, and `library` adds everything else. `others` finds what
         needs the name, apart from the own commands, so that it cannot get in their way.
@@ -241,6 +243,7 @@ class Assistant:
         self._library = library
         self._others = others
         self._language = language
+        self._reply_model = reply_model
         self._learning = Learning(database)
         self._may_be_called = may_be_called
         self._requests: queue.Queue[Callable[[], None]] = queue.Queue()
@@ -286,6 +289,8 @@ class Assistant:
             rest()
         if self._language:
             self._language.close()
+        if self._reply_model and self._reply_model is not self._language:
+            self._reply_model.close()
 
     # --- Safe to call from any thread -------------------------------------------------
 
@@ -360,6 +365,10 @@ class Assistant:
         """Use these commands of the user and the current settings from now on."""
         settings = self._database.all_settings()
         self._name = Name(settings["assistant.name"], settings["assistant.aliases"].split(","))
+        self._replies = Replies(settings, self._reply_model)
+        self.runner.abilities.answer = (
+            self._answer if settings["replies.enabled"] and self._reply_model else None
+        )
         self.mode = settings["assistant.mode"]
         self._may_sleep = settings["standby.enabled"]
         self._saved_voices_only = settings["recognition.mode"] == "voice"
@@ -413,6 +422,8 @@ class Assistant:
     def _offer_to_language(self) -> None:
         if self._language and self._library:
             self._language.offer(self._library.choices(self._own))
+        if self._reply_model and self._reply_model is not self._language:
+            self._reply_model.offer(())
 
     def run(self, microphone: Listener, splitter: Splitter) -> None:
         """Listen until stop() is called, or it is told to turn off, or it has to start again."""
@@ -518,6 +529,8 @@ class Assistant:
         """Until the language model is ready, if there is one. Listening doesn't need this."""
         if self._language:
             self._language.wait()
+        if self._reply_model and self._reply_model is not self._language:
+            self._reply_model.wait()
 
     def _hear(self, audio: np.ndarray) -> bool:
         """Transcribe and handle. Returns True if the assistant reacted."""
@@ -611,6 +624,8 @@ class Assistant:
             rest()
         if self._language and not self.runner.is_writing:
             self._language.rest()
+        if self._reply_model and self._reply_model is not self._language:
+            self._reply_model.rest()
 
     def _wake_up(self) -> None:
         if self._is_asleep:
@@ -860,6 +875,16 @@ class Assistant:
     def _can_think(self) -> bool:
         return self._language is not None and self._language.is_ready
 
+    def _answer(self, task: str, text: str, tokens: int) -> str:
+        """Answer questions without enabling action selection or background writing."""
+        if written := self._replies.write(task, text, tokens):
+            return written
+        if self._reply_model and self._reply_model.is_getting_ready and not self._can_think():
+            raise ActionError(STILL_LOADING)
+        if self._reply_model is self._language:
+            raise ActionError(STILL_WRITING)
+        return self._think(task, text, tokens, "", 0)
+
     def _will_think(self) -> bool:
         return self._language is not None and self._language.is_getting_ready
 
@@ -959,7 +984,7 @@ class Assistant:
         finally:
             self._said = None
             self._follow_mode()
-        reply = fill_in(command.reply, match.value) or reply
+        reply = self._reply(match, reply, is_secret)
         outcome = self._finish("done", reply, said, match, is_secret)
         if self._last_action == "assistant.off":
             self._stop.set()
@@ -987,7 +1012,7 @@ class Assistant:
             raise ActionError(f"“{text}” needs a yes, so it can't be a step.") from None
         self._last_action = match.command.action  # It falls asleep after all steps are done.
         self._has_news |= self._tells(match.command)
-        reply = fill_in(match.command.reply, match.value) or reply
+        reply = self._reply(match, reply)
         if remember and self._said:
             self._database.add_history(
                 text,
@@ -1000,6 +1025,28 @@ class Assistant:
                 reply=reply,
             )
         return reply
+
+    def _reply(self, match: Match, result: str, is_secret: bool = False) -> str:
+        command = match.command
+        if command is None:
+            return result
+        item = self._library.find(command.action, command.target) if self._library else None
+        protected = item and (item.is_private or item.needs_trust or item.asks_first)
+        conversation = command.action == "assistant.say" or command.target.startswith("greet ")
+        exact = (
+            is_secret
+            or self._mode is not None
+            or bool(protected)
+            or (not conversation and self._tells(command))
+        )
+        # The matched phrase can include free text, even a word from a window title.
+        # For actions only use a description and the report from the runner.
+        request = (
+            match.phrase
+            if conversation
+            else (item.title if item else ACTIONS[command.action].label)
+        )
+        return self._replies.after(command, match.value, request, result, exact=exact)
 
     def _remind(self) -> bool:
         """Say what is due now, such as "Time is up!". Returns True if it spoke."""
